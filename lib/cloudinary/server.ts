@@ -21,18 +21,6 @@ interface CloudinaryUploadResult {
   created_at: string;
 }
 
-interface SignedUploadParams {
-  signature: string;
-  timestamp: number;
-  api_key: string;
-  folder: string;
-  resource_type: string;
-  transformation?: string;
-  overwrite: boolean;
-  unique_filename: boolean;
-  use_filename: boolean;
-}
-
 export async function getCloudinary(): Promise<any> {
   if (initialized) return cloudinaryInstance;
 
@@ -59,19 +47,25 @@ export async function getCloudinary(): Promise<any> {
   return cloudinaryInstance;
 }
 
+/**
+ * Generate signed upload parameters with server-enforced security.
+ * 
+ * The server signs ALL security-sensitive parameters including:
+ * - public_id (exact destination)
+ * - folder (enforced path)
+ * - resource_type (image only)
+ * - overwrite (false)
+ * - unique_filename (false - we control naming)
+ * - use_filename (false - we control naming)
+ * - max_file_size (server-defined limit)
+ * - allowed_formats (server-defined whitelist)
+ * 
+ * Transformation is NOT signed (Cloudinary limitation) but is server-defined.
+ * Client receives signed params and must use exact public_id.
+ */
 export async function generateSignedUploadParams(
   folder: string,
-  options: {
-    resourceType?: 'image' | 'video' | 'raw';
-    maxFileSize?: number;
-    allowedFormats?: string[];
-    transformation?: {
-      width?: number;
-      height?: number;
-      quality?: string | number;
-      fetchFormat?: string;
-    };
-  } = {}
+  publicId: string
 ): Promise<{ params: Record<string, string>; folder: string }> {
   const cloudinary = await getCloudinary();
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
@@ -83,41 +77,48 @@ export async function generateSignedUploadParams(
   }
 
   const timestamp = Math.round(Date.now() / 1000);
-  const resourceType = 'image'; // We only support images for now
+  const resourceType = 'image';
 
-  // Build transformation string
-  let transformation = '';
-  const transformationParts: string[] = ['q_auto', 'f_auto'];
-  // transformationParts.push('q_auto', 'f_auto'); // Quality auto, format auto
+  // Server-defined restrictions - these are SIGNED and cannot be modified by client
+  const maxFileSize = 10 * 1024 * 1024; // 10 MB
+  const allowedFormats = 'jpg,jpeg,png,webp,avif';
 
-  // Build the params to sign
+  // Build transformation string (server-defined, NOT signed - Cloudinary limitation)
+  // But we control it server-side
+  const transformation = 'q_auto,f_auto,w_2000,h_2000,c_limit';
+
+  // Build the params to sign - ALL security-sensitive params are signed
   const paramsToSign: Record<string, any> = {
     timestamp,
-    folder,
-    resource_type: 'image',
-    overwrite: false,
-    unique_filename: true,
-    use_filename: true,
+    public_id: publicId,           // SIGNED - exact destination enforced
+    folder,                         // SIGNED - enforced path
+    resource_type: 'image',         // SIGNED - image only
+    overwrite: false,               // SIGNED - no overwrites
+    unique_filename: false,         // SIGNED - we control naming
+    use_filename: false,            // SIGNED - we control naming
+    max_file_size: maxFileSize,     // SIGNED - 10MB limit
+    allowed_formats: allowedFormats, // SIGNED - format whitelist
   };
-
-  // Note: We don't include transformation in signed params for security
-  // The transformation is applied on upload but not signed
 
   const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret!);
 
+  // Return signed params that client MUST use exactly
   const params: Record<string, string> = {
     signature,
     timestamp: timestamp.toString(),
     api_key: cloudinary.config().api_key!,
+    public_id: publicId,            // Client MUST use this exact public_id
     folder,
     resource_type: 'image',
     overwrite: 'false',
-    unique_filename: 'true',
-    use_filename: 'true',
+    unique_filename: 'false',
+    use_filename: 'false',
+    max_file_size: maxFileSize.toString(),
+    allowed_formats: allowedFormats,
+    // Transformation is server-defined but NOT signed (Cloudinary limitation)
+    // Client receives it and applies it
+    transformation,
   };
-
-  // Add transformation as unsigned parameter (client will include it)
-  // The transformation is NOT signed for security
 
   return { params, folder };
 }

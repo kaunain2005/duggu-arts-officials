@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/firebase/auth";
 import { adminDb } from "@/lib/db/firestore";
 import { collections } from "@/lib/db/schemas";
-import { signedUploadSchema } from "@/lib/validation/schemas";
 import { z } from "zod";
 import { Category } from "@/lib/types";
 import {
@@ -19,13 +18,30 @@ import {
   getVariantImagePublicId,
 } from "@/lib/cloudinary/folders";
 
+// Server-side fixed upload restrictions - client cannot override these
+const UPLOAD_RESTRICTIONS = {
+  resourceType: "image" as const,
+  maxFileSize: 10 * 1024 * 1024, // 10 MB
+  allowedFormats: ["jpg", "jpeg", "png", "webp", "avif"] as const,
+  // Fixed transformation - server-controlled, not client-controlled
+  transformation: {
+    quality: "auto",
+    fetchFormat: "auto",
+    width: 2000,
+    height: 2000,
+    crop: "limit" as const,
+  },
+} as const;
+
+// Minimal request schema - client only identifies target, not upload parameters
 const uploadRequestSchema = z.object({
   targetType: z.enum(["category", "product", "variant"]),
-  categoryId: z.string().min(1).optional(),
+  categoryId: z.string().min(1),
   productId: z.string().min(1).optional(),
   variantId: z.string().min(1).optional(),
-  filename: z.string().min(1).optional(),
-  options: signedUploadSchema.optional(),
+  // Client may suggest a filename for display purposes only
+  // Server generates the actual public_id
+  suggestedFilename: z.string().min(1).max(100).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -42,19 +58,13 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = uploadRequestSchema.parse(body);
 
-    const { targetType, categoryId, productId, variantId, filename, options } = data;
+    const { targetType, categoryId, productId, variantId, suggestedFilename } = data;
 
     let folder: string;
-    let publicIdPrefix: string;
+    let publicId: string;
 
     switch (targetType) {
       case "category": {
-        if (!categoryId) {
-          return NextResponse.json(
-            { error: "categoryId is required for category uploads" },
-            { status: 400 }
-          );
-        }
         const categorySnap = await adminDb
           .collection(collections.categories)
           .doc(categoryId)
@@ -70,16 +80,17 @@ export async function POST(request: NextRequest) {
           );
         }
         folder = getCategoryImageFolder(category.type, categoryId);
-        publicIdPrefix = filename
-          ? getCategoryImagePublicId(category.type, categoryId, filename)
-          : `${folder}${Date.now()}`;
+        // Server generates exact public_id - no client control
+        publicId = suggestedFilename
+          ? getCategoryImagePublicId(category.type, categoryId, suggestedFilename)
+          : `${folder}img_${Date.now()}`;
         break;
       }
 
       case "product": {
-        if (!categoryId || !productId) {
+        if (!productId) {
           return NextResponse.json(
-            { error: "categoryId and productId are required for product uploads" },
+            { error: "productId is required for product uploads" },
             { status: 400 }
           );
         }
@@ -115,22 +126,23 @@ export async function POST(request: NextRequest) {
           { type: category.type, slug: category.slug, id: categoryId },
           productId
         );
-        publicIdPrefix = filename
+        // Server generates exact public_id
+        publicId = suggestedFilename
           ? getProductImagePublicId(
               { type: category.type, slug: category.slug, id: categoryId },
               productId,
-              filename
+              suggestedFilename
             )
-          : `${folder}${Date.now()}`;
+          : `${folder}img_${Date.now()}`;
         break;
       }
 
       case "variant": {
-        if (!categoryId || !productId || !variantId) {
+        if (!productId || !variantId) {
           return NextResponse.json(
             {
               error:
-                "categoryId, productId, and variantId are required for variant uploads",
+                "productId and variantId are required for variant uploads",
             },
             { status: 400 }
           );
@@ -177,14 +189,15 @@ export async function POST(request: NextRequest) {
           productId,
           variantId
         );
-        publicIdPrefix = filename
+        // Server generates exact public_id
+        publicId = suggestedFilename
           ? getVariantImagePublicId(
               { type: category.type, slug: category.slug, id: categoryId },
               productId,
               variantId,
-              filename
+              suggestedFilename
             )
-          : `${folder}${Date.now()}`;
+          : `${folder}img_${Date.now()}`;
         break;
       }
 
@@ -196,19 +209,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Generate signed upload parameters
-    const { params } = await generateSignedUploadParams(folder, options);
+    // Generate signed upload parameters with server-enforced restrictions
+    // The server signs the exact public_id and all security-sensitive parameters
+    const { params } = await generateSignedUploadParams(folder, publicId);
 
-    // The client will need to include the public_id in the upload request
-    // We return the folder and the public_id prefix so the client can construct the full public_id
     return NextResponse.json({
       success: true,
       data: {
         uploadUrl: `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`,
         params,
+        // Return the exact public_id that was signed - client must use this exact value
+        publicId,
         folder,
-        publicIdPrefix,
         targetType,
+        // Inform client of enforced restrictions (for UI validation only)
+        restrictions: {
+          maxFileSize: UPLOAD_RESTRICTIONS.maxFileSize,
+          allowedFormats: UPLOAD_RESTRICTIONS.allowedFormats,
+          resourceType: UPLOAD_RESTRICTIONS.resourceType,
+        },
       },
     });
   } catch (error) {
