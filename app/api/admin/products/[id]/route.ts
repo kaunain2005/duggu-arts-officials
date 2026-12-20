@@ -19,7 +19,7 @@ export async function GET(
 
     const { getProductWithDetails } = await import("@/lib/db/firestore");
 
-    const product = await getProductWithDetails(id);
+    const product = await getProductWithDetails(id, true);
 
     if (!product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -30,6 +30,12 @@ export async function GET(
       data: product,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
@@ -60,6 +66,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
+    let categoryName: string | undefined;
     // Validate category if provided
     if (data.categoryId) {
       const categorySnap = await adminDb.collection(collections.categories).doc(data.categoryId).get();
@@ -70,10 +77,12 @@ export async function PATCH(
       if (!categoryData?.isActive) {
         return NextResponse.json({ error: "Category is not active" }, { status: 400 });
       }
+      categoryName = categoryData.name;
     }
 
-    // Extract newSlug for slug handling
-    const { newSlug, ...updateData } = data;
+    const { newSlug, slug, ...updateData } = data;
+    const effectiveSlug = newSlug ?? slug;
+    delete (updateData as Record<string, unknown>).variants;
 
     // Prevent modification of protected fields
     const protectedFields = ['id', 'createdAt', 'updatedAt', 'categoryName'];
@@ -84,10 +93,23 @@ export async function PATCH(
     }
 
     // Update product with slug handling (uses transaction internally)
-    await updateProductWithSlug(id, updateData, newSlug);
+    await updateProductWithSlug(id, {
+      ...updateData,
+      ...(categoryName && { categoryName }),
+    }, effectiveSlug);
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    if (error instanceof Error && error.message === "Product not found") {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
@@ -121,6 +143,12 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },

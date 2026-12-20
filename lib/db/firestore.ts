@@ -13,11 +13,11 @@ import {
   WhereFilterOp,
   Transaction,
 } from "firebase-admin/firestore";
-import { collections, type CollectionName } from "./schemas";
+import { collections, getInventoryDocId, type CloudinaryCleanupJob, type CollectionName } from "./schemas";
 import { Category, CategoryType, Product, ProductVariant, ProductImage } from "@/lib/types";
 import { generateSlugFromName } from "@/lib/cloudinary/folders";
 import { getProductFolderPath, getVariantFolderPath } from "@/lib/cloudinary/folders";
-import { getCloudinary } from "@/lib/cloudinary/server";
+import { deleteImage, getCloudinary } from "@/lib/cloudinary/server";
 
 export const adminDb = getAdminDb();
 
@@ -517,7 +517,7 @@ export async function getProductBySlug(slug: string) {
 /**
  * Get product by ID with all sub-collections.
  */
-export async function getProductWithDetails(productId: string) {
+export async function getProductWithDetails(productId: string, includeInactiveVariants = false) {
   const productDoc = await adminDb.collection(collections.products).doc(productId).get();
   if (!productDoc.exists) return null;
 
@@ -525,13 +525,13 @@ export async function getProductWithDetails(productId: string) {
   if (!product) return null;
 
   // Get variants
-  const variantsSnap = await adminDb
+  let variantsQuery: Query = adminDb
     .collection(collections.products)
     .doc(productId)
     .collection(collections.variants)
-    .where('isActive', '==', true)
-    .orderBy('sortOrder', 'asc')
-    .get();
+    .orderBy('sortOrder', 'asc');
+  if (!includeInactiveVariants) variantsQuery = variantsQuery.where('isActive', '==', true);
+  const variantsSnap = await variantsQuery.get();
 
   const variants = variantsSnap.docs
     .map(doc => getDocData(doc))
@@ -630,31 +630,59 @@ export async function getProductById(productId: string) {
  * Create a new product with slug reservation.
  * Uses transaction to ensure slug uniqueness.
  */
-export async function createProductWithSlug(
-  data: Omit<any, 'id' | 'createdAt' | 'updatedAt'> & { slug?: string }
-): Promise<string> {
-  // Generate slug from name if not provided
-  const baseSlug = data.slug || generateSlugFromName(data.name);
+type ProductCreateInput = Omit<Product, 'id' | 'slug' | 'createdAt' | 'updatedAt' | 'publishedAt'> & {
+  slug?: string;
+  variants?: Array<Omit<ProductVariant, 'id' | 'productId' | 'images'>>;
+};
 
-  // Generate unique slug
-  const uniqueSlug = await generateUniqueSlugFirestore(baseSlug, 'product');
+export async function createProductWithSlug(data: ProductCreateInput): Promise<string> {
+  const productRef = adminDb.collection(collections.products).doc();
+  const variantRefs = (data.variants ?? []).map(() =>
+    productRef.collection(collections.variants).doc()
+  );
+  const baseSlug = data.slug?.trim() || generateSlugFromName(data.name) || `product-${productRef.id}`;
+  const { variants, slug: _requestedSlug, ...productFields } = data;
 
-  const productData = {
-    ...data,
-    slug: uniqueSlug,
-    createdAt: Timestamp.now(),
-    updatedAt: Timestamp.now(),
-  };
+  return adminDb.runTransaction(async (transaction) => {
+    let uniqueSlug = baseSlug;
+    let suffix = 1;
+    while (true) {
+      const registryRef = adminDb.collection(collections.slugRegistry).doc(uniqueSlug);
+      const registrySnap = await transaction.get(registryRef);
+      if (!registrySnap.exists) break;
+      uniqueSlug = `${baseSlug}-${suffix++}`;
+    }
 
-  const docRef = adminDb.collection(collections.products).doc();
-
-  // Reserve slug in registry
-  await reserveSlug(uniqueSlug, 'product', docRef.id);
-
-  // Create product document
-  await adminDb.collection(collections.products).doc(docRef.id).set(productData);
-
-  return docRef.id;
+    const now = Timestamp.now();
+    const publishedAt = data.status === 'published' ? now : undefined;
+    transaction.create(adminDb.collection(collections.slugRegistry).doc(uniqueSlug), {
+      slug: uniqueSlug,
+      type: 'product',
+      resourceId: productRef.id,
+      createdAt: now,
+    });
+    transaction.create(productRef, {
+      ...productFields,
+      id: productRef.id,
+      slug: uniqueSlug,
+      createdAt: now,
+      updatedAt: now,
+      ...(publishedAt && { publishedAt }),
+    });
+    for (let index = 0; index < (variants?.length ?? 0); index += 1) {
+      const variant = variants![index];
+      transaction.create(variantRefs[index], {
+        ...variant,
+        id: variantRefs[index].id,
+        productId: productRef.id,
+        images: [],
+        reservedStock: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    return productRef.id;
+  });
 }
 
 /**
@@ -663,35 +691,38 @@ export async function createProductWithSlug(
  */
 export async function updateProductWithSlug(
   productId: string,
-  data: Partial<any>,
+  data: Partial<Omit<Product, 'id' | 'createdAt' | 'updatedAt'>>,
   newSlug?: string
 ): Promise<void> {
   const productRef = adminDb.collection(collections.products).doc(productId);
-  const productSnap = await productRef.get();
-
-  if (!productSnap.exists) {
-    throw new Error('Product not found');
-  }
-
-  const oldSlug = productSnap.data()?.slug;
-
-  if (newSlug && newSlug !== oldSlug) {
-    // Check if new slug is available
-    const available = await isSlugAvailable(newSlug);
-    if (!available) {
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    if (!productSnap.exists) throw new Error('Product not found');
+    const oldSlug = productSnap.data()?.slug;
+    const slugChanged = Boolean(newSlug && newSlug !== oldSlug);
+    const newSlugRef = slugChanged ? adminDb.collection(collections.slugRegistry).doc(newSlug!) : null;
+    const oldSlugRef = typeof oldSlug === 'string'
+      ? adminDb.collection(collections.slugRegistry).doc(oldSlug)
+      : null;
+    const newSlugSnap = newSlugRef ? await transaction.get(newSlugRef) : null;
+    const oldSlugSnap = oldSlugRef ? await transaction.get(oldSlugRef) : null;
+    if (newSlugSnap?.exists && newSlugSnap.data()?.resourceId !== productId) {
       throw new Error(`Slug "${newSlug}" is already in use`);
     }
 
-    // Reserve new slug
-    await reserveSlug(newSlug, 'product', productId);
-    // Release old slug
-    await releaseSlug(oldSlug);
-  }
-
-  await adminDb.collection(collections.products).doc(productId).update({
-    ...data,
-    ...(newSlug && { slug: newSlug }),
-    updatedAt: Timestamp.now(),
+    const now = Timestamp.now();
+    const update: Record<string, unknown> = {
+      ...data,
+      ...(slugChanged && { slug: newSlug }),
+      ...(data.status === 'published' && productSnap.data()?.status !== 'published' && { publishedAt: now }),
+      updatedAt: now,
+    };
+    if (data.status && data.status !== 'published') update.publishedAt = FieldValue.delete();
+    transaction.update(productRef, update);
+    if (slugChanged && newSlugRef) {
+      transaction.set(newSlugRef, { slug: newSlug, type: 'product', resourceId: productId, createdAt: now });
+      if (oldSlugRef && oldSlugSnap?.data()?.resourceId === productId) transaction.delete(oldSlugRef);
+    }
   });
 }
 
@@ -863,17 +894,87 @@ export async function createProductVariant(
 export async function updateProductVariant(
   productId: string,
   variantId: string,
-  data: Partial<any>
+  data: Partial<Pick<
+    ProductVariant,
+    'name' | 'sku' | 'price' | 'salePrice' | 'stock' | 'lowStockThreshold' | 'sortOrder' | 'isActive' | 'leadTimeDays'
+  >>,
+  updatedBy: string
 ): Promise<void> {
-  await adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.variants)
-    .doc(variantId)
-    .update({
+  const productRef = adminDb.collection(collections.products).doc(productId);
+  const variantRef = productRef.collection(collections.variants).doc(variantId);
+  const inventoryRef = adminDb
+    .collection(collections.inventory)
+    .doc(getInventoryDocId(productId, variantId));
+  const inventoryMovementRef = adminDb.collection(collections.inventoryMovements).doc();
+
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    const variantSnap = await transaction.get(variantRef);
+    const inventorySnap = await transaction.get(inventoryRef);
+
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (!variantSnap.exists) throw new Error('Variant not found');
+
+    const variantData = variantSnap.data() as ProductVariant;
+    const inventoryData = inventorySnap.data();
+    const reservedStock = Math.max(
+      variantData.reservedStock ?? 0,
+      typeof inventoryData?.reservedStock === 'number' ? inventoryData.reservedStock : 0
+    );
+
+    if (data.stock !== undefined && data.stock < reservedStock) {
+      throw new Error('Stock cannot be lower than reserved stock');
+    }
+
+    transaction.update(variantRef, {
       ...data,
       updatedAt: Timestamp.now(),
     });
+
+    const isTrackedInventory = productSnap.data()?.type === 'tracked_inventory';
+    const shouldSyncInventory = isTrackedInventory && (
+      data.stock !== undefined || data.lowStockThreshold !== undefined
+    );
+
+    if (shouldSyncInventory) {
+      const previousStock = inventoryData?.totalStock ?? variantData.stock ?? 0;
+      const totalStock = data.stock ?? previousStock;
+      const syncedReservedStock = reservedStock;
+      const inventoryUpdate = {
+        productId,
+        variantId,
+        totalStock,
+        reservedStock: syncedReservedStock,
+        availableStock: totalStock - syncedReservedStock,
+        lowStockThreshold:
+          data.lowStockThreshold ?? inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5,
+        lastAdjustedAt: Timestamp.now(),
+        lastAdjustedBy: updatedBy,
+      };
+
+      if (inventorySnap.exists) {
+        transaction.update(inventoryRef, inventoryUpdate);
+      } else if (data.stock !== undefined) {
+        transaction.set(inventoryRef, inventoryUpdate);
+      }
+
+      if (data.stock !== undefined && totalStock !== previousStock) {
+        transaction.set(inventoryMovementRef, {
+          id: inventoryMovementRef.id,
+          productId,
+          variantId,
+          type: 'adjustment',
+          quantity: totalStock - previousStock,
+          previousStock,
+          newStock: totalStock,
+          referenceType: 'manual',
+          note: 'Variant stock updated through admin API',
+          createdBy: updatedBy,
+          createdAt: Timestamp.now(),
+        });
+      }
+    }
+  });
 }
 
 /**
@@ -883,91 +984,456 @@ export async function deleteProductVariant(
   productId: string,
   variantId: string
 ): Promise<void> {
+  const productRef = adminDb.collection(collections.products).doc(productId);
   const variantRef = adminDb
     .collection(collections.products)
     .doc(productId)
     .collection(collections.variants)
     .doc(variantId);
+  const inventoryRef = adminDb
+    .collection(collections.inventory)
+    .doc(getInventoryDocId(productId, variantId));
+  const linkedImagesQuery = productRef
+    .collection(collections.images)
+    .where('variantId', '==', variantId);
 
-  const variantSnap = await variantRef.get();
-  if (!variantSnap.exists) {
-    throw new Error('Variant not found');
-  }
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    const variantSnap = await transaction.get(variantRef);
+    const inventorySnap = await transaction.get(inventoryRef);
+    const linkedImagesSnap = await transaction.get(linkedImagesQuery);
 
-  const variantData = variantSnap.data();
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (!variantSnap.exists) throw new Error('Variant not found');
 
-  // Delete variant images from Cloudinary
-  if (variantData?.images && variantData.images.length > 0) {
-    const cloudinary = await getCloudinary();
-    const publicIds = variantData.images
-      .filter((img: any) => img.publicId)
-      .map((img: any) => img.publicId);
+    const variantData = variantSnap.data() as ProductVariant;
+    const inventoryReservedStock = inventorySnap.data()?.reservedStock;
+    const reservedStock = Math.max(
+      variantData.reservedStock ?? 0,
+      typeof inventoryReservedStock === 'number' ? inventoryReservedStock : 0
+    );
 
-    if (publicIds.length > 0) {
-      await cloudinary.api.delete_resources(publicIds);
+    const productData = productSnap.data();
+    const trackedInventoryRemaining = productData?.type === 'tracked_inventory' && (
+      (typeof inventorySnap.data()?.totalStock === 'number' && inventorySnap.data()!.totalStock > 0) ||
+      (variantData.stock ?? 0) > 0
+    );
+
+    if (reservedStock > 0 || trackedInventoryRemaining) {
+      throw new Error('Cannot delete a variant while inventory remains');
     }
+
+    // Preserve image records and Cloudinary assets. They may be shared or
+    // referenced elsewhere, so only clear this variant association.
+    for (const imageDoc of linkedImagesSnap.docs) {
+      transaction.update(imageDoc.ref, { variantId: FieldValue.delete() });
+    }
+
+    transaction.delete(variantRef);
+    if (inventorySnap.exists) transaction.delete(inventoryRef);
+  });
+}
+
+export interface ProductImageCreateData {
+  publicId: string;
+  secureUrl: string;
+  alt?: string;
+  isPrimary: boolean;
+  sortOrder: number;
+  width?: number;
+  height?: number;
+  format?: string;
+  bytes?: number;
+  variantId?: string;
+}
+
+export interface ProductImageUpdateData {
+  alt?: string | null;
+  isPrimary?: boolean;
+  sortOrder?: number;
+  variantId?: string | null;
+}
+
+function containsImageReference(value: unknown, publicId: string, secureUrl: string): boolean {
+  if (value === publicId || value === secureUrl) return true;
+  if (Array.isArray(value)) {
+    return value.some((item) => containsImageReference(item, publicId, secureUrl));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>;
+    return record.publicId === publicId || record.public_id === publicId ||
+      record.url === secureUrl || record.secureUrl === secureUrl ||
+      Object.values(record).some((item) => containsImageReference(item, publicId, secureUrl));
+  }
+  return false;
+}
+
+function sortImageDocs<T extends { id: string; data: () => DocumentData | undefined }>(
+  docs: T[]
+): T[] {
+  return [...docs].sort((left, right) => {
+    const sortDifference = (left.data()?.sortOrder ?? 0) - (right.data()?.sortOrder ?? 0);
+    return sortDifference || left.id.localeCompare(right.id);
+  });
+}
+
+async function hasCloudinaryImageReferences(publicId: string, secureUrl?: string): Promise<boolean> {
+  const [imageRefs, categoryRefs] = await Promise.all([
+    adminDb.collectionGroup(collections.images).where('publicId', '==', publicId).limit(1).get(),
+    adminDb.collection(collections.categories).where('imagePublicId', '==', publicId).limit(1).get(),
+  ]);
+  if (!imageRefs.empty || !categoryRefs.empty) return true;
+  if (!secureUrl) return false;
+
+  const [variantRefs, productRefs, reviewRefs, requestRefs, orderItemRefs] = await Promise.all([
+    adminDb.collectionGroup(collections.variants).where('images', 'array-contains', secureUrl).limit(1).get(),
+    adminDb.collection(collections.products).where('images', 'array-contains', secureUrl).limit(1).get(),
+    adminDb.collection(collections.reviews).where('images', 'array-contains', secureUrl).limit(1).get(),
+    adminDb.collection(collections.customRequests).where('referenceImages', 'array-contains', secureUrl).limit(1).get(),
+    adminDb.collectionGroup(collections.orderItems).where('images', 'array-contains', secureUrl).limit(1).get(),
+  ]);
+  if (!variantRefs.empty || !productRefs.empty || !reviewRefs.empty || !requestRefs.empty || !orderItemRefs.empty) {
+    return true;
   }
 
-  await variantRef.delete();
+  const ordersSnap = await adminDb.collection(collections.orders).get();
+  const embeddedOrderReference = secureUrl && ordersSnap.docs.some((doc) =>
+    containsImageReference(doc.data().items, publicId, secureUrl)
+  );
+  return Boolean(embeddedOrderReference);
 }
 
 /**
- * Add product image metadata to Firestore.
+ * Add product image metadata atomically and maintain one primary image.
  */
 export async function addProductImage(
   productId: string,
-  imageData: Omit<any, 'id' | 'createdAt'>
+  imageData: ProductImageCreateData
 ): Promise<string> {
-  const imageRef = adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .doc();
+  const productRef = adminDb.collection(collections.products).doc(productId);
+  const imageRef = productRef.collection(collections.images).doc();
+  const existingImagesQuery = productRef.collection(collections.images);
+  const variantRef = imageData.variantId
+    ? productRef.collection(collections.variants).doc(imageData.variantId)
+    : null;
+  const cleanupJobsQuery = adminDb
+    .collection(collections.cloudinaryCleanup)
+    .where('publicId', '==', imageData.publicId);
 
-  const imageId = imageData.id || imageRef.id;
-  const now = Timestamp.now();
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    const existingImagesSnap = await transaction.get(existingImagesQuery);
+    const cleanupJobsSnap = await transaction.get(cleanupJobsQuery);
+    const variantSnap = variantRef ? await transaction.get(variantRef) : null;
 
-  await imageRef.set({
-    ...imageData,
-    id: imageId,
-    createdAt: now,
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (variantRef && !variantSnap?.exists) throw new Error('Variant not found');
+    if (existingImagesSnap.docs.some((doc) => doc.data().publicId === imageData.publicId)) {
+      throw new Error('Image is already associated with this product');
+    }
+    if (cleanupJobsSnap.docs.some((doc) => doc.data().status === 'pending')) {
+      throw new Error('Image cleanup is pending');
+    }
+
+    const existingPrimaryDocs = existingImagesSnap.docs
+      .filter((doc) => doc.data().isPrimary === true);
+    const retainedPrimaryId = imageData.isPrimary
+      ? imageRef.id
+      : sortImageDocs(existingPrimaryDocs)[0]?.id ?? imageRef.id;
+
+    for (const doc of existingImagesSnap.docs) {
+      const shouldBePrimary = doc.id === retainedPrimaryId;
+      if (doc.data().isPrimary !== shouldBePrimary) {
+        transaction.update(doc.ref, { isPrimary: shouldBePrimary });
+      }
+    }
+
+    transaction.set(imageRef, {
+      ...imageData,
+      id: imageRef.id,
+      productId,
+      url: imageData.secureUrl,
+      createdAt: Timestamp.now(),
+      isPrimary: retainedPrimaryId === imageRef.id,
+    });
   });
 
-  return imageId;
+  return imageRef.id;
 }
 
-/**
- * Delete product image from Firestore and Cloudinary.
- */
+/** Update image metadata and keep the primary image unique. */
+export async function updateProductImage(
+  productId: string,
+  imageId: string,
+  data: ProductImageUpdateData
+): Promise<void> {
+  const productRef = adminDb.collection(collections.products).doc(productId);
+  const imageRef = productRef.collection(collections.images).doc(imageId);
+  const imagesQuery = productRef.collection(collections.images);
+  const variantRef = data.variantId
+    ? productRef.collection(collections.variants).doc(data.variantId)
+    : null;
+
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    const imageSnap = await transaction.get(imageRef);
+    const imagesSnap = await transaction.get(imagesQuery);
+    const variantSnap = variantRef ? await transaction.get(variantRef) : null;
+
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (!imageSnap.exists) throw new Error('Image not found');
+    if (variantRef && !variantSnap?.exists) throw new Error('Variant not found');
+
+    const currentImage = imageSnap.data() ?? {};
+    const docs = sortImageDocs(imagesSnap.docs);
+    let primaryId: string;
+    if (data.isPrimary === true) {
+      primaryId = imageId;
+    } else if (data.isPrimary === false && currentImage.isPrimary === true) {
+      primaryId = docs.find((doc) => doc.id !== imageId)?.id ?? imageId;
+    } else {
+      primaryId = docs.find((doc) => doc.data().isPrimary === true)?.id ?? imageId;
+    }
+
+    const update: Record<string, unknown> = {
+      updatedAt: Timestamp.now(),
+      isPrimary: primaryId === imageId,
+    };
+    if (data.alt === null) update.alt = FieldValue.delete();
+    else if (data.alt !== undefined) update.alt = data.alt;
+    if (data.sortOrder !== undefined) update.sortOrder = data.sortOrder;
+    if (data.variantId === null) update.variantId = FieldValue.delete();
+    else if (data.variantId !== undefined) update.variantId = data.variantId;
+
+    for (const doc of imagesSnap.docs) {
+      const shouldBePrimary = doc.id === primaryId;
+      if (doc.id !== imageId && doc.data().isPrimary !== shouldBePrimary) {
+        transaction.update(doc.ref, { isPrimary: shouldBePrimary });
+      }
+    }
+    transaction.update(imageRef, update);
+  });
+}
+
+/** Remove the image record and create a durable cleanup job when unreferenced. */
 export async function deleteProductImage(
   productId: string,
   imageId: string
-): Promise<void> {
-  const imageRef = adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .doc(imageId);
+): Promise<string | null> {
+  const productRef = adminDb.collection(collections.products).doc(productId);
+  const imageRef = productRef.collection(collections.images).doc(imageId);
+  const imagesQuery = productRef.collection(collections.images);
 
-  const imageSnap = await imageRef.get();
-  if (!imageSnap.exists) {
-    throw new Error('Image not found');
+  return adminDb.runTransaction(async (transaction) => {
+    const [productSnap, imageSnap, imagesSnap] = await Promise.all([
+      transaction.get(productRef),
+      transaction.get(imageRef),
+      transaction.get(imagesQuery),
+    ]);
+
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (!imageSnap.exists) throw new Error('Image not found');
+
+    const imageData = imageSnap.data() ?? {};
+    const publicId = typeof imageData.publicId === 'string' ? imageData.publicId : '';
+    const secureUrl = typeof imageData.secureUrl === 'string'
+      ? imageData.secureUrl
+      : typeof imageData.url === 'string' ? imageData.url : '';
+    const [allImageRefs, variantRefs, productRefs, categoryRefs] = await Promise.all([
+      transaction.get(adminDb.collectionGroup(collections.images).where('publicId', '==', publicId)),
+      secureUrl
+        ? transaction.get(adminDb.collectionGroup(collections.variants).where('images', 'array-contains', secureUrl))
+        : Promise.resolve(null),
+      secureUrl
+        ? transaction.get(adminDb.collection(collections.products).where('images', 'array-contains', secureUrl))
+        : Promise.resolve(null),
+      publicId
+        ? transaction.get(adminDb.collection(collections.categories).where('imagePublicId', '==', publicId))
+        : Promise.resolve(null),
+    ]);
+
+    const otherImageReferences = allImageRefs.docs.some((doc) => doc.ref.path !== imageRef.path);
+    const hasKnownReference = otherImageReferences || Boolean(variantRefs && !variantRefs.empty) ||
+      Boolean(productRefs && !productRefs.empty) || Boolean(categoryRefs && !categoryRefs.empty) ||
+      containsImageReference(productSnap.data()?.images, publicId, secureUrl);
+
+    const remainingImages = sortImageDocs(imagesSnap.docs.filter((doc) => doc.id !== imageId));
+    const currentPrimary = remainingImages.find((doc) => doc.data().isPrimary === true);
+    const nextPrimaryId = remainingImages.length === 0
+      ? null
+      : (currentPrimary ?? remainingImages[0]).id;
+
+    for (const doc of remainingImages) {
+      const shouldBePrimary = doc.id === nextPrimaryId;
+      if (doc.data().isPrimary !== shouldBePrimary) {
+        transaction.update(doc.ref, { isPrimary: shouldBePrimary });
+      }
+    }
+
+    let cleanupJobId: string | null = null;
+    if (!hasKnownReference && publicId && secureUrl) {
+      const cleanupRef = adminDb.collection(collections.cloudinaryCleanup).doc();
+      cleanupJobId = cleanupRef.id;
+      transaction.set(cleanupRef, {
+        id: cleanupRef.id,
+        resourceType: 'product',
+        resourceId: productId,
+        imageId,
+        publicId,
+        secureUrl,
+        status: 'pending',
+        attempts: 0,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      } satisfies Omit<CloudinaryCleanupJob, 'completedAt'>);
+    }
+
+    transaction.delete(imageRef);
+    return cleanupJobId;
+  });
+}
+
+/** Associate a verified Cloudinary asset with a category and queue old assets. */
+export async function setCategoryImage(
+  categoryId: string,
+  imageUrl: string,
+  imagePublicId: string
+): Promise<string | null> {
+  const categoryRef = adminDb.collection(collections.categories).doc(categoryId);
+  const cleanupJobsQuery = adminDb
+    .collection(collections.cloudinaryCleanup)
+    .where('publicId', '==', imagePublicId);
+
+  return adminDb.runTransaction(async (transaction) => {
+    const categorySnap = await transaction.get(categoryRef);
+    const cleanupJobsSnap = await transaction.get(cleanupJobsQuery);
+    if (!categorySnap.exists) throw new Error('Category not found');
+    if (cleanupJobsSnap.docs.some((doc) => doc.data().status === 'pending')) {
+      throw new Error('Image cleanup is pending');
+    }
+
+    const categoryData = categorySnap.data() ?? {};
+    const oldPublicId = typeof categoryData.imagePublicId === 'string' ? categoryData.imagePublicId : null;
+    const oldImageUrl = typeof categoryData.imageUrl === 'string' ? categoryData.imageUrl : undefined;
+    if (oldPublicId === imagePublicId && oldImageUrl === imageUrl) return null;
+
+    let cleanupJobId: string | null = null;
+    if (oldPublicId && oldPublicId !== imagePublicId) {
+      const cleanupRef = adminDb.collection(collections.cloudinaryCleanup).doc();
+      cleanupJobId = cleanupRef.id;
+      transaction.set(cleanupRef, {
+        id: cleanupRef.id,
+        resourceType: 'category',
+        resourceId: categoryId,
+        publicId: oldPublicId,
+        ...(oldImageUrl && { secureUrl: oldImageUrl }),
+        status: 'pending',
+        attempts: 0,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      } satisfies Omit<CloudinaryCleanupJob, 'completedAt' | 'imageId'>);
+    }
+
+    transaction.update(categoryRef, {
+      imageUrl,
+      imagePublicId,
+      updatedAt: Timestamp.now(),
+    });
+    return cleanupJobId;
+  });
+}
+
+/** Remove the category image association and queue its asset for safe cleanup. */
+export async function removeCategoryImage(categoryId: string): Promise<string | null> {
+  const categoryRef = adminDb.collection(collections.categories).doc(categoryId);
+  return adminDb.runTransaction(async (transaction) => {
+    const categorySnap = await transaction.get(categoryRef);
+    if (!categorySnap.exists) throw new Error('Category not found');
+
+    const categoryData = categorySnap.data() ?? {};
+    const oldPublicId = typeof categoryData.imagePublicId === 'string' ? categoryData.imagePublicId : null;
+    const oldImageUrl = typeof categoryData.imageUrl === 'string' ? categoryData.imageUrl : undefined;
+    let cleanupJobId: string | null = null;
+
+    if (oldPublicId) {
+      const cleanupRef = adminDb.collection(collections.cloudinaryCleanup).doc();
+      cleanupJobId = cleanupRef.id;
+      transaction.set(cleanupRef, {
+        id: cleanupRef.id,
+        resourceType: 'category',
+        resourceId: categoryId,
+        publicId: oldPublicId,
+        ...(oldImageUrl && { secureUrl: oldImageUrl }),
+        status: 'pending',
+        attempts: 0,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      } satisfies Omit<CloudinaryCleanupJob, 'completedAt' | 'imageId'>);
+    }
+
+    transaction.update(categoryRef, {
+      imageUrl: FieldValue.delete(),
+      imagePublicId: FieldValue.delete(),
+      updatedAt: Timestamp.now(),
+    });
+    return cleanupJobId;
+  });
+}
+
+export type CloudinaryCleanupResult = 'completed' | 'retained' | 'pending' | 'missing';
+
+/** Process one durable Cloudinary cleanup job outside a Firestore transaction. */
+export async function processCloudinaryCleanupJob(jobId: string): Promise<CloudinaryCleanupResult> {
+  const jobRef = adminDb.collection(collections.cloudinaryCleanup).doc(jobId);
+  const jobSnap = await jobRef.get();
+  if (!jobSnap.exists) return 'missing';
+
+  const job = jobSnap.data() as CloudinaryCleanupJob;
+  if (job.status !== 'pending') return job.status;
+
+  if (await hasCloudinaryImageReferences(job.publicId, job.secureUrl)) {
+    await jobRef.update({ status: 'retained', updatedAt: Timestamp.now() });
+    return 'retained';
   }
 
-  const imageData = imageSnap.data();
-
-  // Delete from Cloudinary
-  if (imageData?.publicId) {
-    const cloudinary = await getCloudinary();
-    await cloudinary.uploader.destroy(imageData.publicId);
+  try {
+    await deleteImage(job.publicId);
+    await jobRef.update({
+      status: 'completed',
+      attempts: FieldValue.increment(1),
+      updatedAt: Timestamp.now(),
+      completedAt: Timestamp.now(),
+    });
+    return 'completed';
+  } catch (error) {
+    console.error('Cloudinary image cleanup failed; job remains pending:', error);
+    await jobRef.update({
+      attempts: FieldValue.increment(1),
+      updatedAt: Timestamp.now(),
+    });
+    return 'pending';
   }
+}
 
-  await adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .doc(imageId)
-    .delete();
+export async function retryPendingCloudinaryCleanup(limit = 20): Promise<{
+  completed: number;
+  retained: number;
+  pending: number;
+}> {
+  const jobs = await adminDb
+    .collection(collections.cloudinaryCleanup)
+    .where('status', '==', 'pending')
+    .limit(limit)
+    .get();
+
+  const counts = { completed: 0, retained: 0, pending: 0 };
+  for (const job of jobs.docs) {
+    const result = await processCloudinaryCleanupJob(job.id);
+    if (result === 'completed' || result === 'retained' || result === 'pending') {
+      counts[result] += 1;
+    }
+  }
+  return counts;
 }
 
 /**

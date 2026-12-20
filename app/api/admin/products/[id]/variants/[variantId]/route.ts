@@ -11,9 +11,12 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; variantId: string }> }
 ) {
   try {
-    await requireAdmin();
+    const admin = await requireAdmin();
 
     const { id, variantId } = await params;
+    if (!id || id.includes('/') || !variantId || variantId.includes('/')) {
+      return NextResponse.json({ error: "Invalid product or variant ID" }, { status: 400 });
+    }
     const body = await request.json();
     const data = productVariantUpdateSchema.parse(body);
 
@@ -37,17 +40,9 @@ export async function PATCH(
       return NextResponse.json({ error: "Variant not found" }, { status: 404 });
     }
 
-    // Strip protected fields
-    const protectedFields = ["id", "productId", "createdAt", "updatedAt", "reservedStock"];
-    const updateData: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(data)) {
-      if (!protectedFields.includes(key)) {
-        updateData[key] = value;
-      }
-    }
-
-    // Update variant
-    await updateProductVariant(id, variantId, updateData);
+    // The strict Zod schema excludes system-managed fields; the Firestore
+    // helper applies the change atomically with tracked inventory updates.
+    await updateProductVariant(id, variantId, data, admin.uid);
 
     // Return updated variant
     const updatedVariantSnap = await adminDb
@@ -70,6 +65,21 @@ export async function PATCH(
         { status: 422 }
       );
     }
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    if (error instanceof Error && ["Product not found", "Variant not found"].includes(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "Stock cannot be lower than reserved stock") {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error("Admin variant update error:", error);
     return NextResponse.json({ error: "Failed to update variant" }, { status: 500 });
   }
@@ -83,6 +93,9 @@ export async function DELETE(
     await requireAdmin();
 
     const { id, variantId } = await params;
+    if (!id || id.includes('/') || !variantId || variantId.includes('/')) {
+      return NextResponse.json({ error: "Invalid product or variant ID" }, { status: 400 });
+    }
 
     const { deleteProductVariant, getProductById } = await import("@/lib/db/firestore");
 
@@ -104,7 +117,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Variant not found" }, { status: 404 });
     }
 
-    // Delete variant (includes Cloudinary cleanup)
+    // Delete atomically after inventory and image references are checked.
     await deleteProductVariant(id, variantId);
 
     return NextResponse.json({ success: true });
@@ -114,6 +127,18 @@ export async function DELETE(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
         { status: 422 }
       );
+    }
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof Error && ["Product not found", "Variant not found"].includes(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "Cannot delete a variant while inventory remains") {
+      return NextResponse.json({ error: error.message }, { status: 409 });
     }
     console.error("Admin variant delete error:", error);
     return NextResponse.json({ error: "Failed to delete variant" }, { status: 500 });

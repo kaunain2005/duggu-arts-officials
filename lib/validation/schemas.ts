@@ -107,8 +107,6 @@ export const categoryBaseSchema = z.object({
   name: z.string().min(1, 'Category name is required'),
   slug: z.string().min(1).regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens'),
   description: z.string().optional(),
-  imageUrl: z.string().url().optional(),
-  imagePublicId: z.string().optional(),
   type: z.enum(['flowers', 'bouquets', 'crafts', 'other']).default('flowers'),
   parentId: z.string().optional(),
   sortOrder: z.number().int().default(0),
@@ -119,12 +117,17 @@ export const categoryBaseSchema = z.object({
 export const categoryCreateSchema = categoryBaseSchema.extend({
   // slug is auto-generated from name if not provided
   slug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-});
+}).strict();
 
 export const categoryUpdateSchema = categoryBaseSchema.partial().extend({
   id: z.string().min(1),
   newSlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-});
+}).strict();
+
+export const categoryImageAssociationSchema = z.object({
+  publicId: z.string().min(1),
+  secureUrl: z.string().url(),
+}).strict();
 
 export const categoryReorderSchema = z.object({
   categories: z.array(
@@ -250,11 +253,10 @@ export const productVariantCreateSchema = z.object({
   salePrice: priceSchema.optional(),
   stock: z.number().int().nonnegative().default(0),
   lowStockThreshold: z.number().int().nonnegative().default(5),
-  images: z.array(z.string().url()).default([]),
   sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
   leadTimeDays: z.number().int().positive().optional(),
-});
+}).strict();
 
 export const productVariantUpdateSchema = z.object({
   name: z.string().min(1).optional(),
@@ -263,36 +265,36 @@ export const productVariantUpdateSchema = z.object({
   salePrice: priceSchema.optional(),
   stock: z.number().int().nonnegative().optional(),
   lowStockThreshold: z.number().int().nonnegative().optional(),
-  images: z.array(z.string().url()).optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
   leadTimeDays: z.number().int().positive().optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'At least one variant field must be provided',
 });
 
 // Product image metadata schema (for Firestore storage)
 export const productImageMetadataSchema = z.object({
-  id: z.string().min(1),
-  productId: z.string().min(1),
-  variantId: z.string().optional(),
   publicId: z.string().min(1),
   secureUrl: z.string().url(),
-  alt: z.string().optional(),
+  alt: z.string().max(300).optional(),
   isPrimary: z.boolean().default(false),
-  sortOrder: z.number().int().default(0),
-  width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional(),
-  format: z.string().optional(),
-  bytes: z.number().int().positive().optional(),
-  createdAt: z.any(), // Timestamp
+  sortOrder: z.number().int().nonnegative().default(0),
+  variantId: z.string().min(1).optional(),
+}).strict();
+
+export const productImageUpdateSchema = z.object({
+  alt: z.string().max(300).nullable().optional(),
+  isPrimary: z.boolean().optional(),
+  sortOrder: z.number().int().nonnegative().optional(),
+  variantId: z.string().min(1).nullable().optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'At least one image field must be provided',
 });
 
 // Product create schema (extends productSchema with required fields for creation)
 export const productCreateSchema = z.object({
   name: z.string().min(1, 'Product name is required'),
-  slug: z
-    .string()
-    .min(1)
-    .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens'),
+  slug: z.string().min(1).regex(/^[a-z0-9-]+$/).optional(),
   description: z.string().min(1, 'Description is required'),
   shortDescription: z.string().optional(),
   categoryId: z.string().min(1, 'Category is required'),
@@ -314,29 +316,12 @@ export const productCreateSchema = z.object({
       salePrice: priceSchema.optional(),
       stock: z.number().int().nonnegative().default(0),
       lowStockThreshold: z.number().int().nonnegative().default(5),
-      images: z.array(z.string().url()).default([]),
       sortOrder: z.number().int().default(0),
       isActive: z.boolean().default(true),
       leadTimeDays: z.number().int().positive().optional(),
-    })
+    }).strict()
   ).default([]),
-  images: z
-    .array(
-      z.object({
-        publicId: z.string().min(1),
-        secureUrl: z.string().url(),
-        alt: z.string().optional(),
-        isPrimary: z.boolean().default(false),
-        sortOrder: z.number().int().default(0),
-        width: z.number().int().positive().optional(),
-        height: z.number().int().positive().optional(),
-        format: z.string().optional(),
-        bytes: z.number().int().positive().optional(),
-        variantId: z.string().optional(),
-      })
-    )
-    .default([]),
-});
+}).strict();
 
 export const productUpdateSchema = z.object({
   name: z.string().min(1).optional(),
@@ -364,32 +349,14 @@ export const productUpdateSchema = z.object({
         salePrice: priceSchema.optional(),
         stock: z.number().int().nonnegative().optional(),
         lowStockThreshold: z.number().int().nonnegative().optional(),
-        images: z.array(z.string().url()).optional(),
         sortOrder: z.number().int().optional(),
         isActive: z.boolean().optional(),
         leadTimeDays: z.number().int().positive().optional(),
-      })
-    )
-    .optional(),
-  images: z
-    .array(
-      z.object({
-        id: z.string().optional(),
-        publicId: z.string().min(1),
-        secureUrl: z.string().url(),
-        alt: z.string().optional(),
-        isPrimary: z.boolean().optional(),
-        sortOrder: z.number().int().optional(),
-        width: z.number().int().positive().optional(),
-        height: z.number().int().positive().optional(),
-        format: z.string().optional(),
-        bytes: z.number().int().positive().optional(),
-        variantId: z.string().optional(),
-      })
+      }).strict()
     )
     .optional(),
   newSlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-});
+}).strict();
 
 // Signed upload schema
 export const signedUploadSchema = z.object({
@@ -409,10 +376,39 @@ export const signedUploadSchema = z.object({
 
 // Cursor-based pagination for products
 export const productCursorPaginationSchema = z.object({
-  cursor: z.string().optional(),
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().positive().max(100).default(20),
   sortBy: z
     .enum(['name', 'basePrice', 'salePrice', 'createdAt', 'sortOrder', 'isFeatured'])
     .default('sortOrder'),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  sortOrder: z.enum(['asc', 'desc']).default('asc'),
+});
+
+export const productAdminListQuerySchema = productCursorPaginationSchema.extend({
+  categoryId: z.string().min(1).optional(),
+  categorySlug: z.string().min(1).optional(),
+  type: z.enum(['made_to_order', 'tracked_inventory']).optional(),
+  status: z.enum(['draft', 'published', 'archived']).optional(),
+  minPrice: priceSchema.optional(),
+  maxPrice: priceSchema.optional(),
+  isFeatured: z.preprocess((value) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  }, z.boolean().optional()),
+  tags: z.array(z.string().min(1)).max(10).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+}).strict().superRefine((data, context) => {
+  if (data.minPrice !== undefined && data.maxPrice !== undefined && data.minPrice > data.maxPrice) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['maxPrice'], message: 'maxPrice must be greater than or equal to minPrice' });
+  }
+  if ((data.minPrice !== undefined || data.maxPrice !== undefined) && data.sortBy !== 'basePrice') {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['sortBy'], message: 'Price filters require sortBy=basePrice' });
+  }
+  if (data.search && data.sortBy !== 'name') {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['sortBy'], message: 'Search requires sortBy=name' });
+  }
+  if (data.search && (data.minPrice !== undefined || data.maxPrice !== undefined)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['search'], message: 'Search and price filters cannot be combined' });
+  }
 });

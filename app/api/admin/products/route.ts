@@ -5,9 +5,7 @@ import { adminDb } from "@/lib/db/firestore";
 import { collections } from "@/lib/db/schemas";
 import {
   productCreateSchema,
-  productCursorPaginationSchema,
-  productFilterSchema,
-  productSortSchema,
+  productAdminListQuerySchema,
 } from "@/lib/validation/schemas";
 import { Query } from "firebase-admin/firestore";
 import { z } from "zod";
@@ -17,16 +15,22 @@ export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
 
-    const searchParams = Object.fromEntries(request.nextUrl.searchParams);
-    const { cursor, limit, sortBy, sortOrder, ...filters } = productCursorPaginationSchema.parse(searchParams);
-    const { categoryId, type, status, minPrice, maxPrice, isFeatured } = productFilterSchema.parse(filters);
-    const { sortBy: sortByValidated, sortOrder: sortOrderValidated } = productSortSchema.parse({ sortBy, sortOrder });
+    const rawParams: Record<string, string | string[]> = Object.fromEntries(request.nextUrl.searchParams);
+    if (typeof rawParams.tags === "string") rawParams.tags = rawParams.tags.split(",").map(tag => tag.trim()).filter(Boolean);
+    const { cursor, limit, sortBy, sortOrder, categoryId, categorySlug, type, status, minPrice, maxPrice, isFeatured, tags, search } = productAdminListQuerySchema.parse(rawParams);
+
+    let resolvedCategoryId = categoryId;
+    if (categorySlug) {
+      const categorySnap = await adminDb.collection(collections.categories).where("slug", "==", categorySlug).limit(1).get();
+      if (categorySnap.empty) return NextResponse.json({ success: true, data: [], nextCursor: null, hasMore: false });
+      resolvedCategoryId = categorySnap.docs[0].id;
+    }
 
     let query: Query = adminDb.collection(collections.products);
 
     // Apply filters
-    if (categoryId) {
-      query = query.where("categoryId", "==", categoryId);
+    if (resolvedCategoryId) {
+      query = query.where("categoryId", "==", resolvedCategoryId);
     }
     if (type) {
       query = query.where("type", "==", type);
@@ -43,21 +47,17 @@ export async function GET(request: NextRequest) {
     if (maxPrice !== undefined) {
       query = query.where("basePrice", "<=", maxPrice);
     }
-    // Note: Full-text search (search) would require a different approach (Algolia, etc.)
-    // For now, we'll do a simple name match if needed, but it's not efficient for large datasets
-    // tags filter would require array-contains-any, skipped for now
+    if (tags?.length) query = query.where("tags", "array-contains-any", tags);
+    if (search) query = query.where("name", ">=", search).where("name", "<=", `${search}\uf8ff`);
 
     // Apply sorting
-    const orderByField = sortByValidated || "sortOrder";
-    const orderDirection = sortOrderValidated || "asc";
-    query = query.orderBy(orderByField, orderDirection).limit(limit + 1);
+    query = query.orderBy(sortBy, sortOrder).limit(limit + 1);
 
     // Apply cursor for pagination
     if (cursor) {
       const cursorDoc = await adminDb.collection(collections.products).doc(cursor).get();
-      if (cursorDoc.exists) {
-        query = query.startAfter(cursorDoc);
-      }
+      if (!cursorDoc.exists) return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      query = query.startAfter(cursorDoc);
     }
 
     const snap = await query.get();
@@ -75,6 +75,13 @@ export async function GET(request: NextRequest) {
       hasMore,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
@@ -115,35 +122,18 @@ export async function POST(request: NextRequest) {
     // Create product with slug reservation (uses transaction internally)
     const productId = await createProductWithSlug(productData);
 
-    // Create variants if provided
-    if (data.variants && data.variants.length > 0) {
-      const { createProductVariant } = await import("@/lib/db/firestore");
-      for (const variant of data.variants) {
-        const variantData = {
-          ...variant,
-          images: variant.images || [],
-        };
-        await createProductVariant(productId, variantData);
-      }
-    }
-
-    // Create product images if provided
-    if (data.images && data.images.length > 0) {
-      const { addProductImage } = await import("@/lib/db/firestore");
-      for (const image of data.images) {
-        const imageData = {
-          ...image,
-          productId,
-        };
-        await addProductImage(productId, imageData);
-      }
-    }
-
     return NextResponse.json(
       { success: true, data: { id: productId } },
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },

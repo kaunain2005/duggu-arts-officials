@@ -357,6 +357,20 @@ export const slugRegistrySchema = z.object({
   createdAt: timestampSchema,
 });
 
+export const cloudinaryCleanupJobSchema = z.object({
+  id: z.string().min(1),
+  resourceType: z.enum(['product', 'category']),
+  resourceId: z.string().min(1),
+  imageId: z.string().min(1).optional(),
+  publicId: z.string().min(1),
+  secureUrl: z.string().url().optional(),
+  status: z.enum(['pending', 'completed', 'retained']),
+  attempts: z.number().int().nonnegative(),
+  createdAt: timestampSchema,
+  updatedAt: timestampSchema,
+  completedAt: timestampSchema.optional(),
+});
+
 export const collections = {
   users: "users",
   products: "products",
@@ -364,6 +378,7 @@ export const collections = {
   images: "images",
   categories: "categories",
   slugRegistry: "slugRegistry", // For enforcing unique slugs
+  cloudinaryCleanup: "cloudinaryCleanup",
   orders: "orders",
   orderItems: "orderItems",
   orderStatusHistory: "orderStatusHistory",
@@ -399,6 +414,7 @@ export type ShippingSettings = z.infer<typeof shippingSettingsSchema>;
 export type CartItem = z.infer<typeof cartItemSchema>;
 export type WishlistItem = z.infer<typeof wishlistItemSchema>;
 export type SlugRegistry = z.infer<typeof slugRegistrySchema>;
+export type CloudinaryCleanupJob = z.infer<typeof cloudinaryCleanupJobSchema>;
 
 // Inventory document ID format: `${productId}_${variantId}`
 export function getInventoryDocId(productId: string, variantId: string): string {

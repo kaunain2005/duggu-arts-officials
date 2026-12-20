@@ -71,8 +71,6 @@ export async function POST(request: NextRequest) {
       name: data.name,
       slug: data.slug, // slug is optional - server will generate if not provided
       description: data.description,
-      imageUrl: data.imageUrl,
-      imagePublicId: data.imagePublicId,
       type: data.type ?? "flowers",
       parentId: data.parentId,
       sortOrder: data.sortOrder ?? 0,
