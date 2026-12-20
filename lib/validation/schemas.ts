@@ -412,3 +412,29 @@ export const productAdminListQuerySchema = productCursorPaginationSchema.extend(
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['search'], message: 'Search and price filters cannot be combined' });
   }
 });
+
+export const publicProductListQuerySchema = z.object({
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce.number().int().positive().max(50).default(20),
+  sortBy: z.enum(['name', 'basePrice', 'salePrice', 'createdAt']).default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  categoryId: z.string().min(1).optional(),
+  categorySlug: z.string().min(1).regex(/^[a-z0-9-]+$/).optional(),
+  type: z.enum(['made_to_order', 'tracked_inventory']).optional(),
+  minPrice: priceSchema.optional(),
+  maxPrice: priceSchema.optional(),
+  isFeatured: z.preprocess((value) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  }, z.boolean().optional()),
+}).strict().superRefine((data, context) => {
+  if (data.minPrice !== undefined && data.maxPrice !== undefined && data.minPrice > data.maxPrice) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['maxPrice'], message: 'maxPrice must be greater than or equal to minPrice' });
+  }
+  if ((data.minPrice !== undefined || data.maxPrice !== undefined) && data.sortBy !== 'basePrice') {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['sortBy'], message: 'Price filters require sortBy=basePrice' });
+  }
+});
+
+export const publicProductSlugSchema = z.string().min(1).max(160).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
