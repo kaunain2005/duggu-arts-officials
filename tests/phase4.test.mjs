@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   categoryDeleteSchema,
+  categoryCreateSchema,
   categoryListQuerySchema,
   categoryReorderSchema,
   categoryUpdateSchema,
@@ -57,6 +58,7 @@ test('category updates reject internal fields and category list parses booleans'
   assert.equal(categoryUpdateSchema.safeParse({ name: 'Bouquets' }).success, true);
   assert.equal(categoryUpdateSchema.safeParse({ productCount: 900 }).success, false);
   assert.equal(categoryUpdateSchema.safeParse({ id: 'other-category' }).success, false);
+  assert.equal(categoryCreateSchema.safeParse({ name: 'Bouquets', productCount: 900 }).success, false);
   assert.equal(categoryListQuerySchema.parse({ isActive: 'false' }).isActive, false);
 });
 

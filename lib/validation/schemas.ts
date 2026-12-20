@@ -114,7 +114,7 @@ export const categoryBaseSchema = z.object({
   productCount: z.number().int().nonnegative().default(0),
 });
 
-export const categoryCreateSchema = categoryBaseSchema.extend({
+export const categoryCreateSchema = categoryBaseSchema.omit({ productCount: true }).extend({
   // slug is auto-generated from name if not provided
   slug: z.string().regex(/^[a-z0-9-]+$/).optional(),
 }).strict();

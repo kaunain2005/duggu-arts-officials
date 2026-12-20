@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --ext .ts,.tsx",
-    "test:phase4": "node --test tests/phase4.test.mjs",
+    "test:phase4": "node --test tests/phase4.test.mjs tests/phase4.integration.test.mjs",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
