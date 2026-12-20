@@ -23,28 +23,63 @@ export interface StockRelease {
   quantity: number;
 }
 
+function aggregateStockItems(
+  items: Array<{ productId: string; variantId: string; quantity: number }>
+): Array<{ productId: string; variantId: string; quantity: number }> {
+  const result = new Map<string, { productId: string; variantId: string; quantity: number }>();
+  for (const item of items) {
+    if (!item.productId || !item.variantId || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error('Invalid stock item');
+    }
+    const key = `${item.productId}/${item.variantId}`;
+    const previous = result.get(key);
+    result.set(key, {
+      productId: item.productId,
+      variantId: item.variantId,
+      quantity: (previous?.quantity ?? 0) + item.quantity,
+    });
+  }
+  return [...result.values()];
+}
+
 export async function reserveStockForOrder(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   await runTransaction(async (transaction) => {
-    for (const item of items) {
+    const states = await Promise.all(aggregateStockItems(items).map(async (item) => {
       const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
       const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-      const inventorySnap = await transaction.get(inventoryRef);
+      const variantRef = adminDb.collection(collections.products).doc(item.productId)
+        .collection(collections.variants).doc(item.variantId);
+      const [inventorySnap, variantSnap] = await Promise.all([
+        transaction.get(inventoryRef), transaction.get(variantRef),
+      ]);
+      return { item, inventoryRef, inventorySnap, variantRef, variantSnap };
+    }));
 
+    for (const { item, inventorySnap, variantSnap } of states) {
       if (!inventorySnap.exists) {
         throw new Error(`Inventory not found for product ${item.productId}, variant ${item.variantId}`);
       }
+      if (!variantSnap.exists) throw new Error(`Variant ${item.variantId} not found`);
 
       const inventory = inventorySnap.data() as InventoryItem;
       if (inventory.availableStock < item.quantity) {
         throw new Error(`Insufficient stock for product ${item.productId}, variant ${item.variantId}`);
       }
+    }
 
+    for (const { item, inventoryRef, inventorySnap, variantRef } of states) {
+      const inventory = inventorySnap.data() as InventoryItem;
       transaction.update(inventoryRef, {
         availableStock: increment(-item.quantity),
         reservedStock: increment(item.quantity),
         lastAdjustedAt: serverTimestamp(),
+      });
+      transaction.update(variantRef, {
+        stock: inventory.totalStock,
+        reservedStock: increment(item.quantity),
+        updatedAt: serverTimestamp(),
       });
     }
   });
@@ -54,13 +89,18 @@ export async function releaseReservedStock(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   await runTransaction(async (transaction) => {
-    for (const item of items) {
+    const states = await Promise.all(aggregateStockItems(items).map(async (item) => {
       const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
       const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-      const inventorySnap = await transaction.get(inventoryRef);
-
-      if (!inventorySnap.exists) continue;
-
+      const variantRef = adminDb.collection(collections.products).doc(item.productId)
+        .collection(collections.variants).doc(item.variantId);
+      const [inventorySnap, variantSnap] = await Promise.all([
+        transaction.get(inventoryRef), transaction.get(variantRef),
+      ]);
+      return { item, inventoryRef, inventorySnap, variantRef, variantSnap };
+    }));
+    for (const { item, inventoryRef, inventorySnap, variantRef, variantSnap } of states) {
+      if (!inventorySnap.exists || !variantSnap.exists) continue;
       const inventory = inventorySnap.data() as InventoryItem;
       const releaseQty = Math.min(item.quantity, inventory.reservedStock);
 
@@ -68,6 +108,11 @@ export async function releaseReservedStock(
         availableStock: increment(releaseQty),
         reservedStock: increment(-releaseQty),
         lastAdjustedAt: serverTimestamp(),
+      });
+      transaction.update(variantRef, {
+        stock: inventory.totalStock,
+        reservedStock: inventory.reservedStock - releaseQty,
+        updatedAt: serverTimestamp(),
       });
     }
   });
@@ -77,13 +122,18 @@ export async function confirmStockReservation(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   await runTransaction(async (transaction) => {
-    for (const item of items) {
+    const states = await Promise.all(aggregateStockItems(items).map(async (item) => {
       const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
       const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-      const inventorySnap = await transaction.get(inventoryRef);
-
-      if (!inventorySnap.exists) continue;
-
+      const variantRef = adminDb.collection(collections.products).doc(item.productId)
+        .collection(collections.variants).doc(item.variantId);
+      const [inventorySnap, variantSnap] = await Promise.all([
+        transaction.get(inventoryRef), transaction.get(variantRef),
+      ]);
+      return { item, inventoryRef, inventorySnap, variantRef, variantSnap };
+    }));
+    for (const { item, inventoryRef, inventorySnap, variantRef, variantSnap } of states) {
+      if (!inventorySnap.exists || !variantSnap.exists) continue;
       const inventory = inventorySnap.data() as InventoryItem;
       const confirmQty = Math.min(item.quantity, inventory.reservedStock);
 
@@ -91,6 +141,11 @@ export async function confirmStockReservation(
         reservedStock: increment(-confirmQty),
         totalStock: increment(-confirmQty),
         lastAdjustedAt: serverTimestamp(),
+      });
+      transaction.update(variantRef, {
+        stock: inventory.totalStock - confirmQty,
+        reservedStock: inventory.reservedStock - confirmQty,
+        updatedAt: serverTimestamp(),
       });
     }
   });
@@ -109,18 +164,25 @@ export async function adjustInventoryStock(
   await runTransaction(async (transaction) => {
     const inventoryDocId = getInventoryDocId(productId, variantId);
     const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-    const inventorySnap = await transaction.get(inventoryRef);
+    const variantRef = adminDb.collection(collections.products).doc(productId)
+      .collection(collections.variants).doc(variantId);
+    const [inventorySnap, variantSnap] = await Promise.all([
+      transaction.get(inventoryRef), transaction.get(variantRef),
+    ]);
 
-    if (!inventorySnap.exists) {
+    if (!inventorySnap.exists || !variantSnap.exists) {
       throw new Error(`Inventory not found for product ${productId}, variant ${variantId}`);
     }
 
     const inventory = inventorySnap.data() as InventoryItem;
+    if (!Number.isSafeInteger(adjustment) || adjustment === 0) {
+      throw new Error('Inventory adjustment must be a non-zero integer');
+    }
     const previousStock = inventory.totalStock;
     const newStock = previousStock + adjustment;
 
-    if (newStock < 0) {
-      throw new Error("Cannot adjust stock below zero");
+    if (newStock < inventory.reservedStock) {
+      throw new Error('Cannot adjust stock below reserved quantity');
     }
 
     transaction.update(inventoryRef, {
@@ -128,6 +190,11 @@ export async function adjustInventoryStock(
       availableStock: increment(adjustment),
       lastAdjustedAt: serverTimestamp(),
       lastAdjustedBy: createdBy,
+    });
+    transaction.update(variantRef, {
+      stock: newStock,
+      reservedStock: inventory.reservedStock,
+      updatedAt: serverTimestamp(),
     });
 
     const movementRef = getDocRef(collections.inventoryMovements, `${inventoryDocId}_${Date.now()}`);
@@ -152,20 +219,26 @@ export async function createOrderWithStockValidation(
   order: Omit<Order, "id" | "createdAt" | "updatedAt"> & { id: string }
 ): Promise<void> {
   await runTransaction(async (transaction) => {
-    for (const item of order.items) {
-      if (item.productType === "tracked_inventory") {
-        const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
-        const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-        const inventorySnap = await transaction.get(inventoryRef);
-
-        if (!inventorySnap.exists) {
-          throw new Error(`Inventory not found for product ${item.productId}, variant ${item.variantId}`);
-        }
-
-        const inventory = inventorySnap.data() as InventoryItem;
-        if (inventory.availableStock < item.quantity) {
-          throw new Error(`Insufficient stock for product ${item.productId}, variant ${item.variantId}`);
-        }
+    const trackedItems = aggregateStockItems(order.items
+      .filter((item) => item.productType === 'tracked_inventory')
+      .map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })));
+    const states = await Promise.all(trackedItems.map(async (item) => {
+      const inventoryRef = getDocRef(collections.inventory, getInventoryDocId(item.productId, item.variantId));
+      const variantRef = adminDb.collection(collections.products).doc(item.productId)
+        .collection(collections.variants).doc(item.variantId);
+      const [inventorySnap, variantSnap] = await Promise.all([
+        transaction.get(inventoryRef), transaction.get(variantRef),
+      ]);
+      return { item, inventoryRef, inventorySnap, variantRef, variantSnap };
+    }));
+    for (const { item, inventorySnap, variantSnap } of states) {
+      if (!inventorySnap.exists) {
+        throw new Error(`Inventory not found for product ${item.productId}, variant ${item.variantId}`);
+      }
+      if (!variantSnap.exists) throw new Error(`Variant not found for product ${item.productId}, variant ${item.variantId}`);
+      const inventory = inventorySnap.data() as InventoryItem;
+      if (inventory.availableStock < item.quantity) {
+        throw new Error(`Insufficient stock for product ${item.productId}, variant ${item.variantId}`);
       }
     }
 
@@ -176,35 +249,34 @@ export async function createOrderWithStockValidation(
       updatedAt: serverTimestamp(),
     });
 
-    for (const item of order.items) {
-      if (item.productType === "tracked_inventory") {
-        const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
-        const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-        
-        // Reserve stock
-        transaction.update(inventoryRef, {
-          availableStock: increment(-item.quantity),
-          reservedStock: increment(item.quantity),
-          lastAdjustedAt: serverTimestamp(),
-        });
-
-        // Create inventory movement for reservation
-        const movementRef = getDocRef(collections.inventoryMovements, `${inventoryDocId}_${Date.now()}_reservation`);
-        transaction.set(movementRef, {
-          id: movementRef.id,
-          productId: item.productId,
-          variantId: item.variantId,
-          type: "reservation",
-          quantity: -item.quantity,
-          previousStock: 0, // Will be updated by transaction
-          newStock: 0,
-          referenceId: order.id,
-          referenceType: "order",
-          note: `Stock reserved for order ${order.id}`,
-          createdBy: order.userId,
-          createdAt: serverTimestamp(),
-        } as InventoryMovement);
-      }
+    for (const { item, inventoryRef, inventorySnap, variantRef } of states) {
+      const inventory = inventorySnap.data() as InventoryItem;
+      transaction.update(inventoryRef, {
+        availableStock: inventory.availableStock - item.quantity,
+        reservedStock: inventory.reservedStock + item.quantity,
+        lastAdjustedAt: serverTimestamp(),
+      });
+      transaction.update(variantRef, {
+        stock: inventory.totalStock,
+        reservedStock: inventory.reservedStock + item.quantity,
+        updatedAt: serverTimestamp(),
+      });
+      const movementId = `${getInventoryDocId(item.productId, item.variantId)}_${order.id}_reservation`;
+      const movementRef = getDocRef(collections.inventoryMovements, movementId);
+      transaction.set(movementRef, {
+        id: movementRef.id,
+        productId: item.productId,
+        variantId: item.variantId,
+        type: 'reservation',
+        quantity: -item.quantity,
+        previousStock: inventory.totalStock,
+        newStock: inventory.totalStock,
+        referenceId: order.id,
+        referenceType: 'order',
+        note: `Stock reserved for order ${order.id}`,
+        createdBy: order.userId,
+        createdAt: serverTimestamp(),
+      } as InventoryMovement);
     }
   });
 }
@@ -245,70 +317,70 @@ export async function updateOrderStatus(
       throw new Error(`Invalid status transition from ${oldStatus} to ${newStatus}`);
     }
 
-    if (newStatus === "confirmed" && oldStatus === "awaiting_confirmation") {
-      for (const item of order.items) {
-        if (item.productType === "tracked_inventory") {
-          const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
-          const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-          
-          // Convert reservation to confirmed sale
-          transaction.update(inventoryRef, {
-            reservedStock: increment(-item.quantity),
-            totalStock: increment(-item.quantity),
-            lastAdjustedAt: serverTimestamp(),
-          });
-
-          // Create inventory movement for confirmed sale
-          const movementRef = getDocRef(collections.inventoryMovements, `${inventoryDocId}_${Date.now()}_sale`);
-          transaction.set(movementRef, {
-            id: movementRef.id,
-            productId: item.productId,
-            variantId: item.variantId,
-            type: "sale",
-            quantity: -item.quantity,
-            previousStock: 0,
-            newStock: 0,
-            referenceId: orderId,
-            referenceType: "order",
-            note: `Stock confirmed for order ${orderId}`,
-            createdBy: changedBy,
-            createdAt: serverTimestamp(),
-          } as InventoryMovement);
+    const shouldConfirmStock = newStatus === 'confirmed' && oldStatus === 'awaiting_confirmation';
+    const shouldReleaseStock = newStatus === 'cancelled';
+    const trackedItems = shouldConfirmStock || shouldReleaseStock
+      ? aggregateStockItems(order.items.filter((item) => item.productType === 'tracked_inventory')
+        .map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })))
+      : [];
+    const stockStates = await Promise.all(trackedItems.map(async (item) => {
+      const inventoryRef = getDocRef(collections.inventory, getInventoryDocId(item.productId, item.variantId));
+      const variantRef = adminDb.collection(collections.products).doc(item.productId)
+        .collection(collections.variants).doc(item.variantId);
+      const [inventorySnap, variantSnap] = await Promise.all([
+        transaction.get(inventoryRef), transaction.get(variantRef),
+      ]);
+      return { item, inventoryRef, inventorySnap, variantRef, variantSnap };
+    }));
+    if (shouldConfirmStock) {
+      for (const { item, inventorySnap, variantSnap } of stockStates) {
+        if (!inventorySnap.exists || !variantSnap.exists) {
+          throw new Error(`Inventory or variant missing for product ${item.productId}, variant ${item.variantId}`);
+        }
+        const inventory = inventorySnap.data() as InventoryItem;
+        if (inventory.reservedStock < item.quantity) {
+          throw new Error(`Insufficient reserved stock for variant ${item.variantId}`);
         }
       }
     }
-
-    if (newStatus === "cancelled" && oldStatus !== "pending" && oldStatus !== "awaiting_confirmation") {
-      for (const item of order.items) {
-        if (item.productType === "tracked_inventory") {
-          const inventoryDocId = getInventoryDocId(item.productId, item.variantId);
-          const inventoryRef = getDocRef(collections.inventory, inventoryDocId);
-          
-          // Release reserved stock back to available
-          transaction.update(inventoryRef, {
-            availableStock: increment(item.quantity),
-            reservedStock: increment(-item.quantity),
-            lastAdjustedAt: serverTimestamp(),
-          });
-
-          // Create inventory movement for release
-          const movementRef = getDocRef(collections.inventoryMovements, `${inventoryDocId}_${Date.now()}_release`);
-          transaction.set(movementRef, {
-            id: movementRef.id,
-            productId: item.productId,
-            variantId: item.variantId,
-            type: "release",
-            quantity: item.quantity,
-            previousStock: 0,
-            newStock: 0,
-            referenceId: orderId,
-            referenceType: "order",
-            note: `Stock released for cancelled order ${orderId}`,
-            createdBy: changedBy,
-            createdAt: serverTimestamp(),
-          } as InventoryMovement);
-        }
-      }
+    for (const { item, inventoryRef, inventorySnap, variantRef, variantSnap } of stockStates) {
+      if (!inventorySnap.exists || !variantSnap.exists) continue;
+      const inventory = inventorySnap.data() as InventoryItem;
+      const amount = shouldConfirmStock
+        ? item.quantity
+        : Math.min(item.quantity, inventory.reservedStock);
+      if (amount === 0) continue;
+      const nextTotal = inventory.totalStock - (shouldConfirmStock ? amount : 0);
+      const nextReserved = inventory.reservedStock - amount;
+      const nextAvailable = inventory.availableStock + (shouldReleaseStock ? amount : 0);
+      transaction.update(inventoryRef, {
+        totalStock: nextTotal,
+        reservedStock: nextReserved,
+        availableStock: nextAvailable,
+        lastAdjustedAt: serverTimestamp(),
+      });
+      transaction.update(variantRef, {
+        stock: nextTotal,
+        reservedStock: nextReserved,
+        updatedAt: serverTimestamp(),
+      });
+      const movementKind = shouldConfirmStock ? 'sale' : 'release';
+      const movementRef = getDocRef(collections.inventoryMovements,
+        `${getInventoryDocId(item.productId, item.variantId)}_${orderId}_${movementKind}`);
+      transaction.set(movementRef, {
+        id: movementRef.id,
+        productId: item.productId,
+        variantId: item.variantId,
+        type: movementKind,
+        quantity: shouldConfirmStock ? -amount : amount,
+        previousStock: inventory.totalStock,
+        newStock: nextTotal,
+        referenceId: orderId,
+        referenceType: 'order',
+        note: shouldConfirmStock ? `Stock confirmed for order ${orderId}` : `Stock released for cancelled order ${orderId}`,
+        createdBy: changedBy,
+        createdAt: serverTimestamp(),
+      } as InventoryMovement);
     }
 
     transaction.update(orderRef, {

@@ -17,10 +17,10 @@ export async function POST(request: NextRequest) {
     const now = new Date();
 
     for (const { id, sortOrder } of categories) {
-      const docRef = adminDb.collection("categories").doc(id);
+      const docRef = adminDb.collection(collections.categories).doc(id);
       batch.update(docRef, {
         sortOrder,
-        updatedAt: new Date(),
+        updatedAt: now,
       });
     }
 
@@ -28,6 +28,15 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },

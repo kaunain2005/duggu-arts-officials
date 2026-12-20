@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
         { status: 422 }
       );
     }
-    if (error instanceof Error && error.message.includes("Slug")) {
+    if (error instanceof Error && /slug|sku/i.test(error.message)) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
     console.error("Admin product create error:", error);

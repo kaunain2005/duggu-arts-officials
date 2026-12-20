@@ -19,11 +19,11 @@ export const paginationSchema = z.object({
 
 // Cursor-based pagination
 export const cursorPaginationSchema = z.object({
-  cursor: z.string().optional(), // Firestore document snapshot cursor
+  cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().positive().max(100).default(20),
-  sortBy: z.string().optional(),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
-});
+  sortBy: z.enum(['name', 'sortOrder', 'createdAt', 'updatedAt']).default('sortOrder'),
+  sortOrder: z.enum(['asc', 'desc']).default('asc'),
+}).strict();
 
 export const addressSchema = z.object({
   label: z.enum(['home', 'work', 'other']).default('home'),
@@ -80,7 +80,7 @@ export const productSchema = z.object({
   status: z.enum(['draft', 'published', 'archived']).default('draft'),
   basePrice: priceSchema,
   salePrice: priceSchema.optional(),
-  sku: z.string().optional(),
+  sku: z.string().trim().min(1).max(100).optional(),
   tags: z.array(z.string()).default([]),
   isFeatured: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
@@ -119,10 +119,17 @@ export const categoryCreateSchema = categoryBaseSchema.extend({
   slug: z.string().regex(/^[a-z0-9-]+$/).optional(),
 }).strict();
 
-export const categoryUpdateSchema = categoryBaseSchema.partial().extend({
-  id: z.string().min(1),
+export const categoryUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().max(2000).optional(),
+  type: z.enum(['flowers', 'bouquets', 'crafts', 'other']).optional(),
+  parentId: z.string().min(1).optional(),
+  sortOrder: z.number().int().nonnegative().optional(),
+  isActive: z.boolean().optional(),
   newSlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-}).strict();
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'At least one category field must be provided',
+});
 
 export const categoryImageAssociationSchema = z.object({
   publicId: z.string().min(1),
@@ -135,13 +142,20 @@ export const categoryReorderSchema = z.object({
       id: z.string().min(1),
       sortOrder: z.number().int(),
     })
-  ),
+  ).min(1).max(100),
+}).strict().superRefine((data, context) => {
+  const ids = data.categories.map((category) => category.id);
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['categories'], message: 'Category IDs must be unique' });
+  }
 });
 
 export const categoryDeleteSchema = z.object({
-  id: z.string().min(1),
-  reassignProductIds: z.array(z.string()).optional(), // Products to reassign before delete
-});
+  reassignProductIds: z.preprocess(
+    (value) => typeof value === 'string' ? value.split(',').map((id) => id.trim()).filter(Boolean) : value,
+    z.array(z.string().min(1)).max(100).optional()
+  ),
+}).strict();
 
 export const reviewSchema = z.object({
   productId: z.string().min(1),
@@ -222,9 +236,23 @@ export const productFilterSchema = z.object({
 
 export const categoryFilterSchema = z.object({
   type: z.enum(['flowers', 'bouquets', 'crafts', 'other']).optional(),
-  isActive: z.boolean().optional(),
+  isActive: z.preprocess((value) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  }, z.boolean().optional()),
   parentId: z.string().optional(),
-});
+}).strict();
+
+export const categoryListQuerySchema = cursorPaginationSchema.extend({
+  type: z.enum(['flowers', 'bouquets', 'crafts', 'other']).optional(),
+  isActive: z.preprocess((value) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  }, z.boolean().optional()),
+  parentId: z.string().min(1).optional(),
+}).strict();
 
 export const productSortSchema = z.object({
   sortBy: z.enum(['name', 'basePrice', 'salePrice', 'createdAt', 'sortOrder', 'isFeatured']).default('sortOrder'),
@@ -248,7 +276,7 @@ export const productImageSchema = z.object({
 // Product variant schemas
 export const productVariantCreateSchema = z.object({
   name: z.string().min(1, 'Variant name is required'),
-  sku: z.string().optional(),
+  sku: z.string().trim().min(1).max(100).optional(),
   price: priceSchema,
   salePrice: priceSchema.optional(),
   stock: z.number().int().nonnegative().default(0),
@@ -260,7 +288,7 @@ export const productVariantCreateSchema = z.object({
 
 export const productVariantUpdateSchema = z.object({
   name: z.string().min(1).optional(),
-  sku: z.string().optional(),
+  sku: z.string().trim().min(1).max(100).optional(),
   price: priceSchema.optional(),
   salePrice: priceSchema.optional(),
   stock: z.number().int().nonnegative().optional(),
@@ -302,7 +330,7 @@ export const productCreateSchema = z.object({
   status: z.enum(['draft', 'published', 'archived']).default('draft'),
   basePrice: priceSchema,
   salePrice: priceSchema.optional(),
-  sku: z.string().optional(),
+  sku: z.string().trim().min(1).max(100).optional(),
   tags: z.array(z.string()).default([]),
   isFeatured: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
@@ -311,7 +339,7 @@ export const productCreateSchema = z.object({
   variants: z.array(
     z.object({
       name: z.string().min(1, 'Variant name is required'),
-      sku: z.string().optional(),
+      sku: z.string().trim().min(1).max(100).optional(),
       price: priceSchema,
       salePrice: priceSchema.optional(),
       stock: z.number().int().nonnegative().default(0),
@@ -320,7 +348,7 @@ export const productCreateSchema = z.object({
       isActive: z.boolean().default(true),
       leadTimeDays: z.number().int().positive().optional(),
     }).strict()
-  ).default([]),
+  ).max(50).default([]),
 }).strict();
 
 export const productUpdateSchema = z.object({
@@ -333,30 +361,16 @@ export const productUpdateSchema = z.object({
   status: z.enum(['draft', 'published', 'archived']).optional(),
   basePrice: priceSchema.optional(),
   salePrice: priceSchema.optional(),
-  sku: z.string().optional(),
+  sku: z.string().trim().min(1).max(100).optional(),
   tags: z.array(z.string()).optional(),
   isFeatured: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
-  variants: z
-    .array(
-      z.object({
-        id: z.string().optional(),
-        name: z.string().min(1).optional(),
-        sku: z.string().optional(),
-        price: priceSchema.optional(),
-        salePrice: priceSchema.optional(),
-        stock: z.number().int().nonnegative().optional(),
-        lowStockThreshold: z.number().int().nonnegative().optional(),
-        sortOrder: z.number().int().optional(),
-        isActive: z.boolean().optional(),
-        leadTimeDays: z.number().int().positive().optional(),
-      }).strict()
-    )
-    .optional(),
   newSlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-}).strict();
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'At least one product field must be provided',
+});
 
 // Signed upload schema
 export const signedUploadSchema = z.object({

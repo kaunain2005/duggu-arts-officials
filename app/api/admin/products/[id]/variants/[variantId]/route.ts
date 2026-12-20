@@ -80,6 +80,9 @@ export async function PATCH(
     if (error instanceof Error && error.message === "Stock cannot be lower than reserved stock") {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
+    if (error instanceof Error && /SKU/i.test(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error("Admin variant update error:", error);
     return NextResponse.json({ error: "Failed to update variant" }, { status: 500 });
   }

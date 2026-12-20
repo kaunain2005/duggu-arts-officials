@@ -4,9 +4,10 @@ import { requireAdmin } from "@/lib/firebase/auth";
 import { adminDb } from "@/lib/db/firestore";
 import { collections } from "@/lib/db/schemas";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { Category } from "@/lib/types";
 import {
-  generateSignedUploadParams,
+  uploadCloudinaryImage,
   isCloudinaryConfigured,
 } from "@/lib/cloudinary/server";
 import {
@@ -36,12 +37,23 @@ const UPLOAD_RESTRICTIONS = {
 // Minimal request schema - client only identifies target, not upload parameters
 const uploadRequestSchema = z.object({
   targetType: z.enum(["category", "product", "variant"]),
-  categoryId: z.string().min(1),
-  productId: z.string().min(1).optional(),
-  variantId: z.string().min(1).optional(),
-  // Client may suggest a filename for display purposes only
-  // Server generates the actual public_id
+  categoryId: z.string().min(1).max(150).regex(/^[^/]+$/),
+  productId: z.string().min(1).max(150).regex(/^[^/]+$/).optional(),
+  variantId: z.string().min(1).max(150).regex(/^[^/]+$/).optional(),
   suggestedFilename: z.string().min(1).max(100).optional(),
+}).strict().superRefine((data, context) => {
+  if (data.targetType === 'category' && (data.productId || data.variantId)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['targetType'], message: 'Category uploads cannot include product or variant IDs' });
+  }
+  if (data.targetType === 'product' && !data.productId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['productId'], message: 'Product uploads require productId' });
+  }
+  if (data.targetType === 'variant' && (!data.productId || !data.variantId)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['variantId'], message: 'Variant uploads require productId and variantId' });
+  }
+  if (data.targetType !== 'variant' && data.variantId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['variantId'], message: 'variantId is only valid for variant uploads' });
+  }
 });
 
 export async function POST(request: NextRequest) {
@@ -55,10 +67,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const data = uploadRequestSchema.parse(body);
+    const contentLength = Number(request.headers.get('content-length') ?? 0);
+    if (contentLength <= 0) {
+      return NextResponse.json({ error: "Content-Length header is required" }, { status: 411 });
+    }
+    if (contentLength > UPLOAD_RESTRICTIONS.maxFileSize + 128 * 1024) {
+      return NextResponse.json({ error: "Image exceeds the 10 MB upload limit" }, { status: 413 });
+    }
+    const formData = await request.formData();
+    const allowedFields = new Set(['file', 'targetType', 'categoryId', 'productId', 'variantId', 'suggestedFilename']);
+    for (const key of formData.keys()) {
+      if (!allowedFields.has(key)) return NextResponse.json({ error: "Unexpected upload field" }, { status: 422 });
+    }
+    const file = formData.get('file');
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "An image file is required" }, { status: 400 });
+    }
+    if (file.size > UPLOAD_RESTRICTIONS.maxFileSize) {
+      return NextResponse.json({ error: "Image exceeds the 10 MB upload limit" }, { status: 413 });
+    }
+    if (file.size === 0) {
+      return NextResponse.json({ error: "Image file is empty" }, { status: 400 });
+    }
+    const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+    if (!allowedMimeTypes.has(file.type.toLowerCase())) {
+      return NextResponse.json({ error: "Unsupported image type" }, { status: 415 });
+    }
+    const rawFields: Record<string, FormDataEntryValue | undefined> = {};
+    for (const key of ['targetType', 'categoryId', 'productId', 'variantId', 'suggestedFilename']) {
+      rawFields[key] = formData.get(key) ?? undefined;
+    }
+    const data = uploadRequestSchema.parse(rawFields);
 
-    const { targetType, categoryId, productId, variantId, suggestedFilename } = data;
+    const { targetType, categoryId, productId, variantId } = data;
+    const suggestedFilename = data.suggestedFilename
+      ? data.suggestedFilename
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80) || `img_${randomUUID()}`
+      : `img_${randomUUID()}`;
 
     let folder: string;
     let publicId: string;
@@ -209,28 +257,35 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Generate signed upload parameters with server-enforced restrictions
-    // The server signs the exact public_id and all security-sensitive parameters
-    const { params } = await generateSignedUploadParams(folder, publicId);
+    const resource = await uploadCloudinaryImage(
+      Buffer.from(await file.arrayBuffer()),
+      folder,
+      publicId
+    );
 
     return NextResponse.json({
       success: true,
       data: {
-        uploadUrl: `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`,
-        params,
-        // Return the exact public_id that was signed - client must use this exact value
-        publicId,
+        publicId: resource.public_id,
+        secureUrl: resource.secure_url,
+        width: resource.width,
+        height: resource.height,
+        format: resource.format,
+        bytes: resource.bytes,
         folder,
         targetType,
-        // Inform client of enforced restrictions (for UI validation only)
-        restrictions: {
-          maxFileSize: UPLOAD_RESTRICTIONS.maxFileSize,
-          allowedFormats: UPLOAD_RESTRICTIONS.allowedFormats,
-          resourceType: UPLOAD_RESTRICTIONS.resourceType,
-        },
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError || error instanceof TypeError) {
+      return NextResponse.json({ error: "Malformed upload request" }, { status: 400 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
@@ -239,7 +294,7 @@ export async function POST(request: NextRequest) {
     }
     console.error("Signed upload error:", error);
     return NextResponse.json(
-      { error: "Failed to generate signed upload parameters" },
+      { error: "Failed to upload image" },
       { status: 500 }
     );
   }

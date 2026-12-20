@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useCallback, useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Mail, Loader2, CheckCircle, AlertCircle, RotateCcw } from "lucide-react";
@@ -20,7 +20,7 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 const auth = getAuth(app);
 
-export default function VerifyEmailPage() {
+function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const oobCode = searchParams.get("oobCode");
   const link = searchParams.get("link");
@@ -41,7 +41,7 @@ export default function VerifyEmailPage() {
     }
   }, [oobCode, link]);
 
-  const handleVerify = async () => {
+  const handleVerify = useCallback(async () => {
     const code = oobCode || (link ? new URLSearchParams(new URL(link).search).get("oobCode") : null);
     if (!code) return;
 
@@ -57,13 +57,13 @@ export default function VerifyEmailPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [link, oobCode]);
 
   useEffect(() => {
     if (codeValid && !success && !verified && !isLoading) {
       handleVerify();
     }
-  }, [codeValid, success, verified, isLoading]);
+  }, [codeValid, success, verified, isLoading, handleVerify]);
 
   if (!codeValid) {
     return (
@@ -151,5 +151,19 @@ export default function VerifyEmailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+          <Loader2 className="w-10 h-10 animate-spin text-primary" aria-label="Loading verification" />
+        </div>
+      }
+    >
+      <VerifyEmailContent />
+    </Suspense>
   );
 }

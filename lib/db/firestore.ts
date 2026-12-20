@@ -14,10 +14,9 @@ import {
   Transaction,
 } from "firebase-admin/firestore";
 import { collections, getInventoryDocId, type CloudinaryCleanupJob, type CollectionName } from "./schemas";
-import { Category, CategoryType, Product, ProductVariant, ProductImage } from "@/lib/types";
+import { Category, Product, ProductVariant, ProductImage } from "@/lib/types";
 import { generateSlugFromName } from "@/lib/cloudinary/folders";
-import { getProductFolderPath, getVariantFolderPath } from "@/lib/cloudinary/folders";
-import { deleteImage, getCloudinary } from "@/lib/cloudinary/server";
+import { deleteImage } from "@/lib/cloudinary/server";
 
 export const adminDb = getAdminDb();
 
@@ -217,9 +216,8 @@ export async function queryCollectionWithCursor<T extends DocumentData>(
   
   if (cursor) {
     const cursorDoc = await adminDb.collection(collectionName).doc(cursor).get();
-    if (cursorDoc.exists) {
-      query = query.startAfter(cursorDoc);
-    }
+    if (!cursorDoc.exists) throw new Error('Invalid pagination cursor');
+    query = query.startAfter(cursorDoc);
   }
   
   const snap = await query.get();
@@ -258,14 +256,14 @@ export async function reserveSlug(
   
   try {
     await adminDb.runTransaction(async (transaction) => {
-      const slugDoc = await transaction.get(adminDb.collection(collections.slugRegistry).doc(slug));
+      const slugDoc = await transaction.get(slugRef);
       if (slugDoc.exists) {
         const existing = slugDoc.data();
-        if (existing?.resourceId !== slug) {
+        if (existing?.resourceId !== resourceId || existing?.type !== type) {
           throw new Error(`Slug "${slug}" is already in use`);
         }
       }
-      transaction.set(adminDb.collection(collections.slugRegistry).doc(slug), {
+      transaction.set(slugRef, {
         slug,
         type,
         resourceId,
@@ -300,7 +298,7 @@ export async function isSlugAvailable(slug: string): Promise<boolean> {
  * Generate a unique slug from a base name using local implementation.
  * Appends a counter if the slug is already taken.
  */
-export async function generateUniqueSlugFirestore(baseSlug: string, type: 'category' | 'product'): Promise<string> {
+export async function generateUniqueSlugFirestore(baseSlug: string): Promise<string> {
   let slug = baseSlug;
   let counter = 0;
   
@@ -336,35 +334,41 @@ export function getCategoryForCloudinary(category: Category): Pick<Category, 'ty
 export async function createCategoryWithSlug(
   data: Omit<Category, 'id' | 'createdAt' | 'updatedAt'> & { slug?: string }
 ): Promise<string> {
-  // Generate slug from name if not provided
-  const baseSlug = data.slug || generateSlugFromName(data.name);
-
-  // Generate unique slug
-  const uniqueSlug = await generateUniqueSlugFirestore(baseSlug, 'category');
-
   const docRef = adminDb.collection(collections.categories).doc();
-  
-  const categoryData: Category = {
-    id: docRef.id,
-    slug: uniqueSlug,
-    name: data.name,
-    description: data.description,
-    imageUrl: data.imageUrl,
-    imagePublicId: data.imagePublicId,
-    type: data.type || 'flowers',
-    parentId: data.parentId,
-    sortOrder: data.sortOrder ?? 0,
-    isActive: data.isActive ?? true,
-    productCount: 0,
-    createdAt: Timestamp.now(),
-    updatedAt: Timestamp.now(),
-  };
-
-  // Reserve slug in registry
-  await reserveSlug(uniqueSlug, 'category', docRef.id);
-
-  // Create category document
-  await adminDb.collection(collections.categories).doc(docRef.id).set(categoryData);
+  const baseSlug = data.slug?.trim() || generateSlugFromName(data.name) || `category-${docRef.id}`;
+  await adminDb.runTransaction(async (transaction) => {
+    if (data.parentId) {
+      const parentSnap = await transaction.get(adminDb.collection(collections.categories).doc(data.parentId));
+      if (!parentSnap.exists) throw new Error('Parent category not found');
+      if (parentSnap.data()?.isActive === false) throw new Error('Parent category is not active');
+    }
+    let uniqueSlug = baseSlug;
+    let suffix = 1;
+    while (true) {
+      const slugRef = adminDb.collection(collections.slugRegistry).doc(uniqueSlug);
+      const slugSnap = await transaction.get(slugRef);
+      if (!slugSnap.exists) break;
+      uniqueSlug = `${baseSlug}-${suffix++}`;
+    }
+    const now = Timestamp.now();
+    transaction.create(adminDb.collection(collections.slugRegistry).doc(uniqueSlug), {
+      slug: uniqueSlug,
+      type: 'category',
+      resourceId: docRef.id,
+      createdAt: now,
+    });
+    transaction.create(docRef, {
+      ...data,
+      id: docRef.id,
+      slug: uniqueSlug,
+      type: data.type ?? 'flowers',
+      sortOrder: data.sortOrder ?? 0,
+      isActive: data.isActive ?? true,
+      productCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    } satisfies Category);
+  });
 
   return docRef.id;
 }
@@ -379,31 +383,40 @@ export async function updateCategoryWithSlug(
   newSlug?: string
 ): Promise<void> {
   const catRef = adminDb.collection(collections.categories).doc(categoryId);
-  const catSnap = await catRef.get();
+  await adminDb.runTransaction(async (transaction) => {
+    const catSnap = await transaction.get(catRef);
+    if (!catSnap.exists) throw new Error('Category not found');
+    const current = catSnap.data() ?? {};
+    if (data.parentId === categoryId) throw new Error('Category cannot be its own parent');
+    const parentRef = data.parentId && data.parentId !== current.parentId
+      ? adminDb.collection(collections.categories).doc(data.parentId)
+      : null;
+    const parentSnap = parentRef ? await transaction.get(parentRef) : null;
+    if (parentRef && !parentSnap?.exists) throw new Error('Parent category not found');
+    if (parentSnap?.data()?.isActive === false) throw new Error('Parent category is not active');
 
-  if (!catSnap.exists) {
-    throw new Error('Category not found');
-  }
-
-  const oldSlug = catSnap.data()?.slug;
-
-  if (newSlug && newSlug !== oldSlug) {
-    // Check if new slug is available
-    const available = await isSlugAvailable(newSlug);
-    if (!available) {
+    const slugChanged = Boolean(newSlug && newSlug !== current.slug);
+    const newSlugRef = slugChanged ? adminDb.collection(collections.slugRegistry).doc(newSlug!) : null;
+    const oldSlugRef = typeof current.slug === 'string'
+      ? adminDb.collection(collections.slugRegistry).doc(current.slug)
+      : null;
+    const [newSlugSnap, oldSlugSnap] = await Promise.all([
+      newSlugRef ? transaction.get(newSlugRef) : Promise.resolve(null),
+      oldSlugRef ? transaction.get(oldSlugRef) : Promise.resolve(null),
+    ]);
+    if (newSlugSnap?.exists && newSlugSnap.data()?.resourceId !== categoryId) {
       throw new Error(`Slug "${newSlug}" is already in use`);
     }
-
-    // Reserve new slug
-    await reserveSlug(newSlug, 'category', categoryId);
-    // Release old slug
-    await releaseSlug(oldSlug);
-  }
-
-  await adminDb.collection(collections.categories).doc(categoryId).update({
-    ...data,
-    ...(newSlug && { slug: newSlug }),
-    updatedAt: Timestamp.now(),
+    const now = Timestamp.now();
+    transaction.update(catRef, {
+      ...data,
+      ...(slugChanged && { slug: newSlug }),
+      updatedAt: now,
+    });
+    if (slugChanged && newSlugRef) {
+      transaction.set(newSlugRef, { slug: newSlug, type: 'category', resourceId: categoryId, createdAt: now });
+      if (oldSlugRef && oldSlugSnap?.data()?.resourceId === categoryId) transaction.delete(oldSlugRef);
+    }
   });
 }
 
@@ -417,53 +430,32 @@ export async function deleteCategoryWithProtection(
 ): Promise<{ success: boolean; error?: string }> {
   return adminDb.runTransaction(async (transaction) => {
     const catRef = adminDb.collection(collections.categories).doc(categoryId);
-    const catSnap = await transaction.get(catRef);
+    const [catSnap, subCatsSnap, productsSnap] = await Promise.all([
+      transaction.get(catRef),
+      transaction.get(adminDb.collection(collections.categories).where('parentId', '==', categoryId).limit(1)),
+      transaction.get(adminDb.collection(collections.products).where('categoryId', '==', categoryId).limit(1)),
+    ]);
 
     if (!catSnap.exists) {
       return { success: false, error: 'Category not found' };
     }
-
-    // Check for subcategories
-    const subCatsSnap = await adminDb
-      .collection('categories')
-      .where('parentId', '==', categoryId)
-      .limit(1)
-      .get();
-
     if (!subCatsSnap.empty) {
       return { success: false, error: 'Cannot delete category with subcategories. Delete or reassign subcategories first.' };
     }
-
-    // Check for products in this category
-    const productsSnap = await adminDb
-      .collection('products')
-      .where('categoryId', '==', categoryId)
-      .limit(1)
-      .get();
-
     if (!productsSnap.empty) {
-      if (reassignProductIds.length === 0) {
-        return { success: false, error: 'Cannot delete category with assigned products. Reassign or delete products first.' };
-      }
-
-      // Reassign specified products using the transaction
-      for (const productId of reassignProductIds) {
-        const prodRef = adminDb.collection('products').doc(productId);
-        transaction.update(prodRef, {
-          categoryId: null,
-          updatedAt: Timestamp.now(),
-        });
-      }
+      const detail = reassignProductIds.length > 0
+        ? 'Move products with the product update API before deleting this category.'
+        : 'Reassign or delete the products before deleting this category.';
+      return { success: false, error: `Cannot delete category with assigned products. ${detail}` };
     }
 
-    // Release slug from registry
     const catData = catSnap.data();
-    if (catData?.slug) {
-      await releaseSlug(catData.slug);
-    }
-
-    // Delete category
-    transaction.delete(adminDb.collection('categories').doc(categoryId));
+    const slugRef = catData?.slug
+      ? adminDb.collection(collections.slugRegistry).doc(catData.slug)
+      : null;
+    const slugSnap = slugRef ? await transaction.get(slugRef) : null;
+    if (slugRef && slugSnap?.exists && slugSnap.data()?.resourceId === categoryId) transaction.delete(slugRef);
+    transaction.delete(catRef);
 
     return { success: true };
   });
@@ -489,7 +481,7 @@ export async function reserveProductSlug(
  * Generate a unique product slug.
  */
 export async function generateUniqueProductSlug(baseSlug: string): Promise<string> {
-  return generateUniqueSlugFirestore(baseSlug, 'product');
+  return generateUniqueSlugFirestore(baseSlug);
 }
 
 /**
@@ -594,15 +586,16 @@ export async function queryProductsWithCursor(
   if (filters.maxPrice !== undefined) {
     query = query.where('basePrice', '<=', filters.maxPrice);
   }
-  // Note: Full-text search would require a different approach (Algolia, etc.)
+  if (filters.search) {
+    query = query.where('name', '>=', filters.search).where('name', '<=', `${filters.search}\uf8ff`);
+  }
 
-  query = query.orderBy('sortOrder', 'asc').orderBy('createdAt', 'desc').limit(limit + 1);
+  query = query.orderBy(filters.search ? 'name' : orderByField, orderDirection).limit(limit + 1);
 
   if (cursor) {
-    const cursorDoc = await adminDb.collection('products').doc(cursor).get();
-    if (cursorDoc.exists) {
-      query = query.startAfter(cursorDoc);
-    }
+    const cursorDoc = await adminDb.collection(collections.products).doc(cursor).get();
+    if (!cursorDoc.exists) throw new Error('Invalid pagination cursor');
+    query = query.startAfter(cursorDoc);
   }
 
   const snap = await query.get();
@@ -612,7 +605,7 @@ export async function queryProductsWithCursor(
   const nextCursor = hasMore ? items[items.length - 1].id : null;
 
   return {
-    data: docs.map(doc => getDocData(doc)).filter((d): d is any => d !== null),
+    data: items.map((doc) => getDocData<Product>(doc)).filter((item): item is Product => item !== null),
     nextCursor,
     hasMore,
   };
@@ -635,15 +628,88 @@ type ProductCreateInput = Omit<Product, 'id' | 'slug' | 'createdAt' | 'updatedAt
   variants?: Array<Omit<ProductVariant, 'id' | 'productId' | 'images'>>;
 };
 
+interface SkuClaim {
+  sku: string;
+  resourcePath: string;
+}
+
+function normalizeSku(sku: string): string {
+  return sku.trim().toUpperCase();
+}
+
+function skuRegistryRef(sku: string) {
+  return adminDb.collection(collections.skuRegistry).doc(encodeURIComponent(normalizeSku(sku)));
+}
+
+async function reserveUniqueSkus(
+  transaction: Transaction,
+  claims: SkuClaim[],
+  now: Timestamp
+): Promise<void> {
+  const uniqueClaims = new Map<string, SkuClaim>();
+  for (const claim of claims) {
+    const sku = normalizeSku(claim.sku);
+    if (!sku) continue;
+    if (uniqueClaims.has(sku) && uniqueClaims.get(sku)?.resourcePath !== claim.resourcePath) {
+      throw new Error(`SKU "${sku}" is already in use`);
+    }
+    uniqueClaims.set(sku, { sku, resourcePath: claim.resourcePath });
+  }
+
+  const prepared = await Promise.all([...uniqueClaims.values()].map(async (claim) => {
+    const registryRef = skuRegistryRef(claim.sku);
+    const registrySnap = await transaction.get(registryRef);
+    const legacyForms = [...new Set([claim.sku, claim.sku.toLowerCase()])];
+    const [productQueries, variantQueries] = await Promise.all([
+      Promise.all(legacyForms.map((sku) => transaction.get(
+        adminDb.collection(collections.products).where('sku', '==', sku)
+      ))),
+      Promise.all(legacyForms.map((sku) => transaction.get(
+        adminDb.collectionGroup(collections.variants).where('sku', '==', sku)
+      ))),
+    ]);
+    return { claim, registryRef, registrySnap, productQueries, variantQueries };
+  }));
+
+  for (const item of prepared) {
+    const { claim, registrySnap, productQueries, variantQueries } = item;
+    const registryOwner = registrySnap.data()?.resourcePath;
+    const duplicateProduct = productQueries.some((query) => query.docs.some((doc) => doc.ref.path !== claim.resourcePath));
+    const duplicateVariant = variantQueries.some((query) => query.docs.some((doc) => doc.ref.path !== claim.resourcePath));
+    if ((registrySnap.exists && registryOwner !== claim.resourcePath) || duplicateProduct || duplicateVariant) {
+      throw new Error(`SKU "${claim.sku}" is already in use`);
+    }
+  }
+
+  for (const item of prepared) {
+    transaction.set(item.registryRef, {
+      sku: item.claim.sku,
+      resourcePath: item.claim.resourcePath,
+      createdAt: item.registrySnap.exists ? item.registrySnap.data()?.createdAt ?? now : now,
+      updatedAt: now,
+    });
+  }
+}
+
 export async function createProductWithSlug(data: ProductCreateInput): Promise<string> {
   const productRef = adminDb.collection(collections.products).doc();
   const variantRefs = (data.variants ?? []).map(() =>
     productRef.collection(collections.variants).doc()
   );
+  const inventoryRefs = variantRefs.map((variantRef) =>
+    adminDb.collection(collections.inventory).doc(getInventoryDocId(productRef.id, variantRef.id))
+  );
   const baseSlug = data.slug?.trim() || generateSlugFromName(data.name) || `product-${productRef.id}`;
-  const { variants, slug: _requestedSlug, ...productFields } = data;
+  const variants = data.variants;
+  const productFields: Record<string, unknown> = { ...data };
+  delete productFields.slug;
+  delete productFields.variants;
 
   return adminDb.runTransaction(async (transaction) => {
+    const categoryRef = adminDb.collection(collections.categories).doc(data.categoryId);
+    const categorySnap = await transaction.get(categoryRef);
+    if (!categorySnap.exists) throw new Error('Category not found');
+    if (categorySnap.data()?.isActive === false) throw new Error('Category is not active');
     let uniqueSlug = baseSlug;
     let suffix = 1;
     while (true) {
@@ -654,6 +720,12 @@ export async function createProductWithSlug(data: ProductCreateInput): Promise<s
     }
 
     const now = Timestamp.now();
+    const skuClaims: SkuClaim[] = [];
+    if (data.sku) skuClaims.push({ sku: data.sku, resourcePath: productRef.path });
+    for (const [index, variant] of (variants ?? []).entries()) {
+      if (variant.sku) skuClaims.push({ sku: variant.sku, resourcePath: variantRefs[index].path });
+    }
+    await reserveUniqueSkus(transaction, skuClaims, now);
     const publishedAt = data.status === 'published' ? now : undefined;
     transaction.create(adminDb.collection(collections.slugRegistry).doc(uniqueSlug), {
       slug: uniqueSlug,
@@ -663,16 +735,22 @@ export async function createProductWithSlug(data: ProductCreateInput): Promise<s
     });
     transaction.create(productRef, {
       ...productFields,
+      ...(data.sku && { sku: normalizeSku(data.sku) }),
       id: productRef.id,
       slug: uniqueSlug,
       createdAt: now,
       updatedAt: now,
       ...(publishedAt && { publishedAt }),
     });
+    transaction.update(categoryRef, {
+      productCount: (categorySnap.data()?.productCount ?? 0) + 1,
+      updatedAt: now,
+    });
     for (let index = 0; index < (variants?.length ?? 0); index += 1) {
       const variant = variants![index];
       transaction.create(variantRefs[index], {
         ...variant,
+        ...(variant.sku && { sku: normalizeSku(variant.sku) }),
         id: variantRefs[index].id,
         productId: productRef.id,
         images: [],
@@ -680,6 +758,20 @@ export async function createProductWithSlug(data: ProductCreateInput): Promise<s
         createdAt: now,
         updatedAt: now,
       });
+      if (data.type === 'tracked_inventory') {
+        const stock = Math.max(0, variant.stock ?? 0);
+        const reservedStock = 0;
+        transaction.create(inventoryRefs[index], {
+          productId: productRef.id,
+          variantId: variantRefs[index].id,
+          totalStock: stock,
+          reservedStock,
+          availableStock: stock - reservedStock,
+          lowStockThreshold: Math.max(1, variant.lowStockThreshold ?? 5),
+          lastAdjustedAt: now,
+          lastAdjustedBy: 'admin',
+        });
+      }
     }
     return productRef.id;
   });
@@ -698,6 +790,33 @@ export async function updateProductWithSlug(
   await adminDb.runTransaction(async (transaction) => {
     const productSnap = await transaction.get(productRef);
     if (!productSnap.exists) throw new Error('Product not found');
+    const productData = productSnap.data() ?? {};
+    const categoryChanged = typeof data.categoryId === 'string' && data.categoryId !== productData.categoryId;
+    const newCategoryRef = categoryChanged
+      ? adminDb.collection(collections.categories).doc(data.categoryId!)
+      : null;
+    const oldCategoryRef = categoryChanged && typeof productData.categoryId === 'string'
+      ? adminDb.collection(collections.categories).doc(productData.categoryId)
+      : null;
+    const newCategorySnap = newCategoryRef ? await transaction.get(newCategoryRef) : null;
+    const oldCategorySnap = oldCategoryRef ? await transaction.get(oldCategoryRef) : null;
+    if (categoryChanged && !newCategorySnap?.exists) throw new Error('Category not found');
+    if (newCategorySnap?.data()?.isActive === false) throw new Error('Category is not active');
+    const inventoryTypeChanged = data.type !== undefined && data.type !== productData.type;
+    const variantsForInventory = inventoryTypeChanged
+      ? await transaction.get(productRef.collection(collections.variants))
+      : null;
+    const inventoryForVariants = variantsForInventory
+      ? await Promise.all(variantsForInventory.docs.map(async (variantDoc) => {
+        const ref = adminDb.collection(collections.inventory).doc(getInventoryDocId(productId, variantDoc.id));
+        return { variantDoc, ref, snap: await transaction.get(ref) };
+      }))
+      : [];
+    if (data.type === 'made_to_order' && inventoryForVariants.some(({ snap, variantDoc }) =>
+      Math.max(snap.data()?.reservedStock ?? 0, variantDoc.data().reservedStock ?? 0) > 0
+    )) {
+      throw new Error('Cannot change product type while inventory is reserved');
+    }
     const oldSlug = productSnap.data()?.slug;
     const slugChanged = Boolean(newSlug && newSlug !== oldSlug);
     const newSlugRef = slugChanged ? adminDb.collection(collections.slugRegistry).doc(newSlug!) : null;
@@ -711,17 +830,61 @@ export async function updateProductWithSlug(
     }
 
     const now = Timestamp.now();
+    const oldSku = productSnap.data()?.sku;
+    const normalizedNewSku = data.sku ? normalizeSku(data.sku) : undefined;
+    const oldSkuRef = typeof oldSku === 'string' ? skuRegistryRef(oldSku) : null;
+    const oldSkuSnap = oldSkuRef ? await transaction.get(oldSkuRef) : null;
+    if (normalizedNewSku && normalizedNewSku !== normalizeSku(typeof oldSku === 'string' ? oldSku : '')) {
+      await reserveUniqueSkus(transaction, [{ sku: normalizedNewSku, resourcePath: productRef.path }], now);
+    }
     const update: Record<string, unknown> = {
       ...data,
+      ...(normalizedNewSku && { sku: normalizedNewSku }),
       ...(slugChanged && { slug: newSlug }),
       ...(data.status === 'published' && productSnap.data()?.status !== 'published' && { publishedAt: now }),
       updatedAt: now,
     };
     if (data.status && data.status !== 'published') update.publishedAt = FieldValue.delete();
     transaction.update(productRef, update);
+    if (categoryChanged && newCategoryRef && newCategorySnap?.exists) {
+      transaction.update(newCategoryRef, {
+        productCount: (newCategorySnap.data()?.productCount ?? 0) + 1,
+        updatedAt: now,
+      });
+      if (oldCategoryRef && oldCategorySnap?.exists) {
+        transaction.update(oldCategoryRef, {
+          productCount: Math.max(0, (oldCategorySnap.data()?.productCount ?? 0) - 1),
+          updatedAt: now,
+        });
+      }
+    }
+    if (inventoryTypeChanged && data.type === 'tracked_inventory') {
+      for (const { variantDoc, ref, snap } of inventoryForVariants) {
+        const variant = variantDoc.data();
+        const totalStock = snap.data()?.totalStock ?? variant.stock ?? 0;
+        const reservedStock = snap.data()?.reservedStock ?? variant.reservedStock ?? 0;
+        transaction.set(ref, {
+          productId,
+          variantId: variantDoc.id,
+          totalStock,
+          reservedStock,
+          availableStock: Math.max(0, totalStock - reservedStock),
+          lowStockThreshold: Math.max(1, snap.data()?.lowStockThreshold ?? variant.lowStockThreshold ?? 5),
+          lastAdjustedAt: now,
+          lastAdjustedBy: 'admin',
+        });
+      }
+    } else if (inventoryTypeChanged && data.type === 'made_to_order') {
+      for (const { ref, snap } of inventoryForVariants) if (snap.exists) transaction.delete(ref);
+    }
     if (slugChanged && newSlugRef) {
       transaction.set(newSlugRef, { slug: newSlug, type: 'product', resourceId: productId, createdAt: now });
       if (oldSlugRef && oldSlugSnap?.data()?.resourceId === productId) transaction.delete(oldSlugRef);
+    }
+    if (data.sku !== undefined && oldSkuRef && oldSkuSnap?.exists &&
+      oldSkuSnap.data()?.resourcePath === productRef.path &&
+      normalizedNewSku !== normalizeSku(String(oldSku))) {
+      transaction.delete(oldSkuRef);
     }
   });
 }
@@ -735,122 +898,83 @@ export async function updateProductWithSlug(
 export async function deleteProductWithProtection(
   productId: string
 ): Promise<{ success: boolean; error?: string }> {
-  // First, collect all public IDs to delete from Cloudinary
-  // This is done OUTSIDE the transaction to avoid blocking the transaction
-  // and to handle Cloudinary failures gracefully
   const productRef = adminDb.collection(collections.products).doc(productId);
-  const productSnap = await adminDb.collection(collections.products).doc(productId).get();
-
-  if (!productSnap.exists) {
-    return { success: false, error: 'Product not found' };
-  }
-
-  const productData = productSnap.data();
-  if (!productData) {
-    return { success: false, error: 'Product data not found' };
-  }
-
-  // Collect all public IDs to delete from Cloudinary
-  const publicIdsToDelete: string[] = [];
-
-  // Product images
-  if (productData?.images && productData.images.length > 0) {
-    const productPublicIds = productData.images
-      .filter((img: any) => img.publicId)
-      .map((img: any) => img.publicId);
-    publicIdsToDelete.push(...productPublicIds);
-  }
-
-  // Get variant images
-  const variantsSnap = await adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.variants)
-    .get();
-
-  for (const variantDoc of variantsSnap.docs) {
-    const variantData = variantDoc.data();
-    if (variantData?.images && variantData.images.length > 0) {
-      const variantPublicIds = variantData.images
-        .filter((img: any) => img.publicId)
-        .map((img: any) => img.publicId);
-      publicIdsToDelete.push(...variantPublicIds);
-    }
-  }
-
-  // Get product images from subcollection
-  const imagesSnap = await adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .get();
-
-  for (const imageDoc of imagesSnap.docs) {
-    const imageData = imageDoc.data();
-    if (imageData?.publicId) {
-      publicIdsToDelete.push(imageData.publicId);
-    }
-  }
-
-  // Now run the Firestore transaction to delete all documents
   try {
     await adminDb.runTransaction(async (transaction) => {
-      const productRef = adminDb.collection(collections.products).doc(productId);
-      const productSnap = await transaction.get(adminDb.collection(collections.products).doc(productId));
-
-      if (!productSnap.exists) {
-        throw new Error('Product not found');
+      const [productSnap, variantsSnap, imagesSnap, reviewsSnap, orderItemsSnap] = await Promise.all([
+        transaction.get(productRef),
+        transaction.get(productRef.collection(collections.variants)),
+        transaction.get(productRef.collection(collections.images)),
+        transaction.get(adminDb.collection(collections.reviews).where('productId', '==', productId).limit(1)),
+        transaction.get(adminDb.collectionGroup(collections.orderItems).where('productId', '==', productId).limit(1)),
+      ]);
+      if (!productSnap.exists) throw new Error('Product not found');
+      if (!reviewsSnap.empty || !orderItemsSnap.empty) {
+        throw new Error('Cannot delete a product referenced by reviews or order history');
       }
 
-      const productData = productSnap.data();
-      if (!productData) {
-        throw new Error('Product data not found');
+      const variantInventories = await Promise.all(variantsSnap.docs.map((variantDoc) => {
+        const inventoryRef = adminDb.collection(collections.inventory)
+          .doc(getInventoryDocId(productId, variantDoc.id));
+        return transaction.get(inventoryRef).then((snap) => ({ ref: inventoryRef, snap, variantDoc }));
+      }));
+      if (variantInventories.some(({ snap, variantDoc }) =>
+        (snap.data()?.reservedStock ?? 0) > 0 || (variantDoc.data().reservedStock ?? 0) > 0
+      )) {
+        throw new Error('Cannot delete a product with reserved inventory');
       }
 
-      // Delete variant subcollection
-      const variantsSnap = await adminDb
-        .collection(collections.products)
-        .doc(productId)
-        .collection(collections.variants)
-        .get();
-
-      for (const variantDoc of variantsSnap.docs) {
-        transaction.delete(variantDoc.ref);
-      }
-
-      // Delete product images subcollection
-      const imagesSnap = await adminDb
-        .collection(collections.products)
-        .doc(productId)
-        .collection(collections.images)
-        .get();
+      const productData = productSnap.data() ?? {};
+      const slug = typeof productData.slug === 'string' ? productData.slug : null;
+      const categoryRef = typeof productData.categoryId === 'string'
+        ? adminDb.collection(collections.categories).doc(productData.categoryId)
+        : null;
+      const categorySnap = categoryRef ? await transaction.get(categoryRef) : null;
+      const slugRef = slug ? adminDb.collection(collections.slugRegistry).doc(slug) : null;
+      const slugSnap = slugRef ? await transaction.get(slugRef) : null;
+      const skuRecords = [
+        ...(typeof productData.sku === 'string' ? [{ sku: productData.sku, ref: skuRegistryRef(productData.sku), path: productRef.path }] : []),
+        ...variantsSnap.docs.flatMap((doc) => typeof doc.data().sku === 'string'
+          ? [{ sku: String(doc.data().sku), ref: skuRegistryRef(String(doc.data().sku)), path: doc.ref.path }]
+          : []),
+      ];
+      const skuSnapshots = await Promise.all(skuRecords.map(async (item) => ({
+        ...item,
+        snap: await transaction.get(item.ref),
+      })));
 
       for (const imageDoc of imagesSnap.docs) {
-        transaction.delete(imageDoc.ref);
+        const image = imageDoc.data();
+        if (typeof image.publicId !== 'string' || !image.publicId) continue;
+        const cleanupRef = adminDb.collection(collections.cloudinaryCleanup).doc();
+        transaction.create(cleanupRef, {
+          id: cleanupRef.id,
+          resourceType: 'product',
+          resourceId: productId,
+          imageId: imageDoc.id,
+          publicId: image.publicId,
+          ...(typeof image.secureUrl === 'string' && { secureUrl: image.secureUrl }),
+          status: 'pending',
+          attempts: 0,
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now(),
+        } satisfies Omit<CloudinaryCleanupJob, 'completedAt'>);
       }
-
-      // Release slug from registry
-      if (productSnap.data()?.slug) {
-        await releaseSlug(productSnap.data()!.slug);
+      for (const variantDoc of variantsSnap.docs) transaction.delete(variantDoc.ref);
+      for (const imageDoc of imagesSnap.docs) transaction.delete(imageDoc.ref);
+      for (const { ref, snap } of variantInventories) if (snap.exists) transaction.delete(ref);
+      for (const item of skuSnapshots) {
+        if (item.snap.exists && item.snap.data()?.resourcePath === item.path) transaction.delete(item.ref);
       }
-
-      // Delete product document
-      transaction.delete(adminDb.collection(collections.products).doc(productId));
+      if (categoryRef && categorySnap?.exists) {
+        transaction.update(categoryRef, {
+          productCount: Math.max(0, (categorySnap.data()?.productCount ?? 0) - 1),
+          updatedAt: Timestamp.now(),
+        });
+      }
+      if (slugRef && slugSnap?.exists && slugSnap.data()?.resourceId === productId) transaction.delete(slugRef);
+      transaction.delete(productRef);
     });
-
-    // Delete Cloudinary images AFTER successful transaction
-    // This is done outside the transaction to avoid blocking and handle failures gracefully
-    if (publicIdsToDelete.length > 0) {
-      try {
-        const cloudinary = await getCloudinary();
-        await cloudinary.api.delete_resources(publicIdsToDelete);
-      } catch (cloudinaryError) {
-        // Log error but don't fail the product deletion
-        console.error('Failed to delete Cloudinary images:', cloudinaryError);
-        // Could optionally store failed deletions for retry later
-      }
-    }
-
     return { success: true };
   } catch (error) {
     console.error('Failed to delete product:', error);
@@ -866,26 +990,49 @@ export async function deleteProductWithProtection(
  */
 export async function createProductVariant(
   productId: string,
-  variantData: Omit<any, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  variantData: Omit<ProductVariant, 'id' | 'productId' | 'images'>
 ): Promise<string> {
-  const variantRef = adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.variants)
-    .doc();
-
-  const variantId = variantData.id || variantRef.id;
+  const productRef = adminDb.collection(collections.products).doc(productId);
+  const variantRef = productRef.collection(collections.variants).doc();
+  const inventoryRef = adminDb.collection(collections.inventory).doc(getInventoryDocId(productId, variantRef.id));
   const now = Timestamp.now();
+  await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
+    const inventorySnap = await transaction.get(inventoryRef);
+    if (!productSnap.exists) throw new Error('Product not found');
+    if (inventorySnap.exists) throw new Error('Inventory record already exists');
+    await reserveUniqueSkus(transaction, variantData.sku
+      ? [{ sku: variantData.sku, resourcePath: variantRef.path }]
+      : [], now);
 
-  await variantRef.set({
-    ...variantData,
-    id: variantId,
-    productId,
-    createdAt: now,
-    updatedAt: now,
+    const stock = Math.max(0, variantData.stock ?? 0);
+    const reservedStock = Math.max(0, variantData.reservedStock ?? 0);
+    transaction.create(variantRef, {
+      ...variantData,
+      ...(variantData.sku && { sku: normalizeSku(variantData.sku) }),
+      id: variantRef.id,
+      productId,
+      images: [],
+      stock,
+      reservedStock,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (productSnap.data()?.type === 'tracked_inventory') {
+      transaction.create(inventoryRef, {
+        productId,
+        variantId: variantRef.id,
+        totalStock: stock,
+        reservedStock,
+        availableStock: Math.max(0, stock - reservedStock),
+        lowStockThreshold: Math.max(1, variantData.lowStockThreshold ?? 5),
+        lastAdjustedAt: now,
+        lastAdjustedBy: 'admin',
+      });
+    }
   });
 
-  return variantId;
+  return variantRef.id;
 }
 
 /**
@@ -916,6 +1063,10 @@ export async function updateProductVariant(
     if (!variantSnap.exists) throw new Error('Variant not found');
 
     const variantData = variantSnap.data() as ProductVariant;
+    const oldSku = variantData.sku;
+    const normalizedNewSku = data.sku !== undefined ? normalizeSku(data.sku) : undefined;
+    const oldSkuRef = typeof oldSku === 'string' ? skuRegistryRef(oldSku) : null;
+    const oldSkuSnap = oldSkuRef ? await transaction.get(oldSkuRef) : null;
     const inventoryData = inventorySnap.data();
     const reservedStock = Math.max(
       variantData.reservedStock ?? 0,
@@ -926,10 +1077,20 @@ export async function updateProductVariant(
       throw new Error('Stock cannot be lower than reserved stock');
     }
 
+    if (data.sku !== undefined && normalizedNewSku !== normalizeSku(oldSku ?? '')) {
+      await reserveUniqueSkus(transaction, [{ sku: normalizedNewSku ?? '', resourcePath: variantRef.path }], Timestamp.now());
+    }
+
     transaction.update(variantRef, {
       ...data,
+      ...(normalizedNewSku && { sku: normalizedNewSku }),
       updatedAt: Timestamp.now(),
     });
+    if (data.sku !== undefined && oldSkuRef && oldSkuSnap?.exists &&
+      oldSkuSnap.data()?.resourcePath === variantRef.path &&
+      normalizedNewSku !== normalizeSku(String(oldSku))) {
+      transaction.delete(oldSkuRef);
+    }
 
     const isTrackedInventory = productSnap.data()?.type === 'tracked_inventory';
     const shouldSyncInventory = isTrackedInventory && (
@@ -946,15 +1107,16 @@ export async function updateProductVariant(
         totalStock,
         reservedStock: syncedReservedStock,
         availableStock: totalStock - syncedReservedStock,
-        lowStockThreshold:
-          data.lowStockThreshold ?? inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5,
+          lowStockThreshold: Math.max(1,
+            data.lowStockThreshold ?? inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5
+          ),
         lastAdjustedAt: Timestamp.now(),
         lastAdjustedBy: updatedBy,
       };
 
       if (inventorySnap.exists) {
         transaction.update(inventoryRef, inventoryUpdate);
-      } else if (data.stock !== undefined) {
+      } else if (data.stock !== undefined || data.lowStockThreshold !== undefined) {
         transaction.set(inventoryRef, inventoryUpdate);
       }
 
@@ -1007,6 +1169,8 @@ export async function deleteProductVariant(
     if (!variantSnap.exists) throw new Error('Variant not found');
 
     const variantData = variantSnap.data() as ProductVariant;
+    const variantSkuRef = variantData.sku ? skuRegistryRef(variantData.sku) : null;
+    const variantSkuSnap = variantSkuRef ? await transaction.get(variantSkuRef) : null;
     const inventoryReservedStock = inventorySnap.data()?.reservedStock;
     const reservedStock = Math.max(
       variantData.reservedStock ?? 0,
@@ -1029,6 +1193,10 @@ export async function deleteProductVariant(
       transaction.update(imageDoc.ref, { variantId: FieldValue.delete() });
     }
 
+    if (variantSkuRef && variantSkuSnap?.exists &&
+      variantSkuSnap.data()?.resourcePath === variantRef.path) {
+      transaction.delete(variantSkuRef);
+    }
     transaction.delete(variantRef);
     if (inventorySnap.exists) transaction.delete(inventoryRef);
   });
@@ -1443,36 +1611,7 @@ export async function setPrimaryProductImage(
   productId: string,
   imageId: string
 ): Promise<void> {
-  const batch = adminDb.batch();
-
-  // Unset current primary
-  const currentPrimarySnap = await adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .where('isPrimary', '==', true)
-    .limit(1)
-    .get();
-
-  if (!currentPrimarySnap.empty) {
-    batch.update(currentPrimarySnap.docs[0].ref, { isPrimary: false });
-  }
-
-  // Set new primary
-  const imageRef = adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.images)
-    .doc(imageId);
-
-  batch.update(imageRef, { isPrimary: true });
-
-  // Also update product document's primary image reference if needed
-  batch.update(adminDb.collection(collections.products).doc(productId), {
-    updatedAt: Timestamp.now(),
-  });
-
-  await batch.commit();
+  await updateProductImage(productId, imageId, { isPrimary: true });
 }
 
 /**
@@ -1481,32 +1620,86 @@ export async function setPrimaryProductImage(
 export async function updateVariantStock(
   productId: string,
   variantId: string,
-  quantityChange: number
+  quantityChange: number,
+  updatedBy = 'system'
 ): Promise<void> {
+  const productRef = adminDb.collection(collections.products).doc(productId);
   const variantRef = adminDb
-    .collection(collections.products)
-    .doc(productId)
-    .collection(collections.variants)
-    .doc(variantId);
+    .collection(collections.products).doc(productId).collection(collections.variants).doc(variantId);
+  const inventoryRef = adminDb.collection(collections.inventory).doc(getInventoryDocId(productId, variantId));
+  const movementRef = adminDb.collection(collections.inventoryMovements).doc();
 
   await adminDb.runTransaction(async (transaction) => {
+    const productSnap = await transaction.get(productRef);
     const variantSnap = await transaction.get(variantRef);
+    const inventorySnap = await transaction.get(inventoryRef);
+    if (!productSnap.exists) throw new Error('Product not found');
     if (!variantSnap.exists) {
       throw new Error('Variant not found');
     }
 
-    const currentStock = variantSnap.data()?.stock || 0;
+    const variantData = variantSnap.data() ?? {};
+    const inventoryData = inventorySnap.data();
+    const currentStock = inventoryData?.totalStock ?? variantData.stock ?? 0;
+    const reservedStock = Math.max(
+      variantData.reservedStock ?? 0,
+      typeof inventoryData?.reservedStock === 'number' ? inventoryData.reservedStock : 0
+    );
     const newStock = currentStock + quantityChange;
 
-    if (newStock < 0) {
-      throw new Error('Insufficient stock');
+    if (newStock < reservedStock) {
+      throw new Error('Stock cannot be lower than reserved stock');
     }
 
     transaction.update(variantRef, {
       stock: newStock,
+      reservedStock,
       updatedAt: Timestamp.now(),
     });
+    if (productSnap.data()?.type === 'tracked_inventory') {
+      transaction.set(inventoryRef, {
+        productId,
+        variantId,
+        totalStock: newStock,
+        reservedStock,
+        availableStock: newStock - reservedStock,
+        lowStockThreshold: Math.max(1, inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5),
+        lastAdjustedAt: Timestamp.now(),
+        lastAdjustedBy: updatedBy,
+      });
+      transaction.create(movementRef, {
+        id: movementRef.id,
+        productId,
+        variantId,
+        type: 'adjustment',
+        quantity: quantityChange,
+        previousStock: currentStock,
+        newStock,
+        referenceType: 'manual',
+        createdBy: updatedBy,
+        createdAt: Timestamp.now(),
+      });
+    }
   });
+}
+
+function aggregateStockItems(
+  items: Array<{ productId: string; variantId: string; quantity: number }>
+): Array<{ productId: string; variantId: string; quantity: number }> {
+  const quantities = new Map<string, { productId: string; variantId: string; quantity: number }>();
+  for (const item of items) {
+    if (!item.productId || !item.variantId || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error('Invalid stock reservation item');
+    }
+    const key = `${item.productId}/${item.variantId}`;
+    const current = quantities.get(key);
+    quantities.set(key, {
+      productId: item.productId,
+      variantId: item.variantId,
+      quantity: (current?.quantity ?? 0) + item.quantity,
+    });
+  }
+  return [...quantities.values()];
 }
 
 /**
@@ -1516,28 +1709,49 @@ export async function reserveStockForOrder(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   await adminDb.runTransaction(async (transaction) => {
-    for (const item of items) {
-      const variantRef = adminDb
-        .collection(collections.products)
-        .doc(item.productId)
-        .collection(collections.variants)
-        .doc(item.variantId);
+    const quantities = aggregateStockItems(items);
+    const states = await Promise.all(quantities.map(async (item) => {
+      const productRef = adminDb.collection(collections.products).doc(item.productId);
+      const variantRef = productRef.collection(collections.variants).doc(item.variantId);
+      const inventoryRef = adminDb.collection(collections.inventory).doc(getInventoryDocId(item.productId, item.variantId));
+      const [productSnap, variantSnap, inventorySnap] = await Promise.all([
+        transaction.get(productRef), transaction.get(variantRef), transaction.get(inventoryRef),
+      ]);
+      return {
+        item,
+        productSnap,
+        variantRef,
+        variantSnap,
+        inventoryRef,
+        inventorySnap,
+        shouldSync: productSnap.data()?.type === 'tracked_inventory' || inventorySnap.exists,
+      };
+    }));
 
-      const variantSnap = await transaction.get(variantRef);
-      if (!variantSnap.exists) {
-        throw new Error(`Variant ${item.variantId} not found`);
+    for (const state of states) {
+      if (!state.productSnap.exists || !state.variantSnap.exists) {
+        throw new Error(`Variant ${state.item.variantId} not found`);
       }
-
-      const currentStock = variantSnap.data()?.stock || 0;
-      const reservedStock = variantSnap.data()?.reservedStock || 0;
-
-      if (currentStock - reservedStock < item.quantity) {
-        throw new Error(`Insufficient stock for variant ${item.variantId}`);
+      if (!state.shouldSync) continue;
+      const variantData = state.variantSnap.data() ?? {};
+      const inventoryData = state.inventorySnap.data();
+      const totalStock = inventoryData?.totalStock ?? variantData.stock ?? 0;
+      const reservedStock = inventoryData?.reservedStock ?? variantData.reservedStock ?? 0;
+      if (totalStock - reservedStock < state.item.quantity) {
+        throw new Error(`Insufficient stock for variant ${state.item.variantId}`);
       }
-
-      transaction.update(variantRef, {
-        reservedStock: reservedStock + item.quantity,
-        updatedAt: Timestamp.now(),
+      const newReserved = reservedStock + state.item.quantity;
+      const now = Timestamp.now();
+      transaction.update(state.variantRef, { stock: totalStock, reservedStock: newReserved, updatedAt: now });
+      transaction.set(state.inventoryRef, {
+        productId: state.item.productId,
+        variantId: state.item.variantId,
+        totalStock,
+        reservedStock: newReserved,
+        availableStock: totalStock - newReserved,
+        lowStockThreshold: Math.max(1, inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5),
+        lastAdjustedAt: now,
+        lastAdjustedBy: 'system',
       });
     }
   });
@@ -1550,23 +1764,39 @@ export async function releaseReservedStock(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   await adminDb.runTransaction(async (transaction) => {
-    for (const item of items) {
-      const variantRef = adminDb
-        .collection(collections.products)
-        .doc(item.productId)
-        .collection(collections.variants)
-        .doc(item.variantId);
+    const quantities = aggregateStockItems(items);
+    const states = await Promise.all(quantities.map(async (item) => {
+      const productRef = adminDb.collection(collections.products).doc(item.productId);
+      const variantRef = productRef.collection(collections.variants).doc(item.variantId);
+      const inventoryRef = adminDb.collection(collections.inventory).doc(getInventoryDocId(item.productId, item.variantId));
+      const [productSnap, variantSnap, inventorySnap] = await Promise.all([
+        transaction.get(productRef), transaction.get(variantRef), transaction.get(inventoryRef),
+      ]);
+      return { item, productSnap, variantRef, variantSnap, inventoryRef, inventorySnap };
+    }));
 
-      const variantSnap = await transaction.get(variantRef);
-      if (!variantSnap.exists) continue;
-
-      const reservedStock = variantSnap.data()?.reservedStock || 0;
-      const newReserved = Math.max(0, reservedStock - item.quantity);
-
-      transaction.update(variantRef, {
-        reservedStock: newReserved,
-        updatedAt: Timestamp.now(),
-      });
+    for (const state of states) {
+      if (!state.variantSnap.exists) continue;
+      const variantData = state.variantSnap.data() ?? {};
+      const inventoryData = state.inventorySnap.data();
+      const totalStock = inventoryData?.totalStock ?? variantData.stock ?? 0;
+      const reservedStock = inventoryData?.reservedStock ?? variantData.reservedStock ?? 0;
+      const released = Math.min(state.item.quantity, reservedStock);
+      const newReserved = reservedStock - released;
+      const now = Timestamp.now();
+      transaction.update(state.variantRef, { stock: totalStock, reservedStock: newReserved, updatedAt: now });
+      if (state.productSnap.data()?.type === 'tracked_inventory' || state.inventorySnap.exists) {
+        transaction.set(state.inventoryRef, {
+          productId: state.item.productId,
+          variantId: state.item.variantId,
+          totalStock,
+          reservedStock: newReserved,
+          availableStock: totalStock - newReserved,
+          lowStockThreshold: Math.max(1, inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5),
+          lastAdjustedAt: now,
+          lastAdjustedBy: 'system',
+        });
+      }
     }
   });
 }
@@ -1578,28 +1808,46 @@ export async function confirmReservedStock(
   items: Array<{ productId: string; variantId: string; quantity: number }>
 ): Promise<void> {
   const transactionHandler = async function(transaction: Transaction) {
-    for (const item of items) {
-      const variantRef = adminDb
-        .collection(collections.products)
-        .doc(item.productId)
-        .collection(collections.variants)
-        .doc(item.variantId);
+    const quantities = aggregateStockItems(items);
+    const states = await Promise.all(quantities.map(async (item) => {
+      const productRef = adminDb.collection(collections.products).doc(item.productId);
+      const variantRef = productRef.collection(collections.variants).doc(item.variantId);
+      const inventoryRef = adminDb.collection(collections.inventory).doc(getInventoryDocId(item.productId, item.variantId));
+      const [productSnap, variantSnap, inventorySnap] = await Promise.all([
+        transaction.get(productRef), transaction.get(variantRef), transaction.get(inventoryRef),
+      ]);
+      return { item, productSnap, variantRef, variantSnap, inventoryRef, inventorySnap };
+    }));
 
-      const variantSnap = await transaction.get(variantRef);
-      if (!variantSnap.exists) continue;
-
-      const reservedStock = variantSnap.data()?.reservedStock || 0;
-      const stock = variantSnap.data()?.stock || 0;
-
-      if (reservedStock < item.quantity) {
-        throw new Error(`Insufficient reserved stock for variant ${item.variantId}`);
+    for (const state of states) {
+      if (!state.variantSnap.exists) continue;
+      const variantData = state.variantSnap.data() ?? {};
+      const inventoryData = state.inventorySnap.data();
+      const stock = inventoryData?.totalStock ?? variantData.stock ?? 0;
+      const reservedStock = inventoryData?.reservedStock ?? variantData.reservedStock ?? 0;
+      if (reservedStock < state.item.quantity) {
+        throw new Error(`Insufficient reserved stock for variant ${state.item.variantId}`);
       }
-
-      transaction.update(variantRef, {
-        stock: stock - item.quantity,
-        reservedStock: reservedStock - item.quantity,
-        updatedAt: Timestamp.now(),
+      const totalStock = stock - state.item.quantity;
+      const nextReservedStock = reservedStock - state.item.quantity;
+      const now = Timestamp.now();
+      transaction.update(state.variantRef, {
+        stock: totalStock,
+        reservedStock: nextReservedStock,
+        updatedAt: now,
       });
+      if (state.productSnap.data()?.type === 'tracked_inventory' || state.inventorySnap.exists) {
+        transaction.set(state.inventoryRef, {
+          productId: state.item.productId,
+          variantId: state.item.variantId,
+          totalStock,
+          reservedStock: nextReservedStock,
+          availableStock: totalStock - nextReservedStock,
+          lowStockThreshold: Math.max(1, inventoryData?.lowStockThreshold ?? variantData.lowStockThreshold ?? 5),
+          lastAdjustedAt: now,
+          lastAdjustedBy: 'system',
+        });
+      }
     }
   };
 

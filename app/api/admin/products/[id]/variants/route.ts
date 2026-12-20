@@ -75,18 +75,8 @@ export async function POST(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    // Prepare variant data - strip any client-supplied protected fields
-    const protectedFields = ["id", "productId", "createdAt", "updatedAt", "reservedStock"];
-    const variantData: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(data)) {
-      if (!protectedFields.includes(key)) {
-        variantData[key] = value;
-      }
-    }
-    variantData.images = [];
-
     // Create variant - server generates ID
-    const variantId = await createProductVariant(id, variantData);
+    const variantId = await createProductVariant(id, data);
 
     // Return the created variant
     const variantSnap = await adminDb
@@ -114,6 +104,12 @@ export async function POST(
     }
     if (error instanceof SyntaxError) {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    if (error instanceof Error && error.message === "Product not found") {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof Error && /SKU/i.test(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
     }
     if (error instanceof z.ZodError) {
       return NextResponse.json(

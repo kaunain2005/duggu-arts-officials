@@ -82,7 +82,6 @@ export async function PATCH(
 
     const { newSlug, slug, ...updateData } = data;
     const effectiveSlug = newSlug ?? slug;
-    delete (updateData as Record<string, unknown>).variants;
 
     // Prevent modification of protected fields
     const protectedFields = ['id', 'createdAt', 'updatedAt', 'categoryName'];
@@ -116,7 +115,7 @@ export async function PATCH(
         { status: 422 }
       );
     }
-    if (error instanceof Error && error.message.includes("Slug")) {
+    if (error instanceof Error && /slug|sku/i.test(error.message)) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
     console.error("Admin product update error:", error);

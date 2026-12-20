@@ -38,7 +38,6 @@ export function getProductFolderPath(
   category: Pick<CategoryInfo, 'type' | 'slug' | 'id'>,
   productId: string
 ): string {
-  const { type, slug, id: categoryId } = category;
   // Path: duggu-arts/products/{type}/{slug}-{categoryId}/{productId}/
   // The {slug}-{categoryId} ensures uniqueness even if slugs collide
   // The stable {categoryId} ensures renaming doesn't break existing URLs
@@ -55,7 +54,6 @@ export function getVariantFolderPath(
   productId: string,
   variantId: string
 ): string {
-  const { type, slug, id: categoryId } = category;
   return `duggu-arts/products/${category.type}/${category.slug}-${category.id}/${productId}/variants/${variantId}/`;
 }
 
@@ -138,7 +136,7 @@ export function parseCategoryFromPublicId(publicId: string): {
  * Appends a counter if the slug is already taken.
  * This is a client-side helper - actual uniqueness is enforced by Firestore transaction in the backend.
  */
-export async function generateUniqueSlug(baseSlug: string, type: 'category' | 'product'): Promise<string> {
+export async function generateUniqueSlug(baseSlug: string): Promise<string> {
   let slug = baseSlug;
   let counter = 0;
   

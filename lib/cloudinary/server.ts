@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { Readable } from 'node:stream';
 
 interface CloudinaryClient {
   config(options: {
@@ -8,9 +9,6 @@ interface CloudinaryClient {
     api_secret: string;
     secure: boolean;
   }): void;
-  utils: {
-    api_sign_request(params: Record<string, string | number | boolean>, apiSecret: string): string;
-  };
   api: {
     resource(publicId: string, options: { resource_type: 'image'; type: 'upload' }): Promise<unknown>;
     resources(options: {
@@ -23,6 +21,17 @@ interface CloudinaryClient {
   };
   uploader: {
     destroy(publicId: string, options: { resource_type: 'image' }): Promise<unknown>;
+    upload_stream(
+      options: {
+        resource_type: 'image';
+        public_id: string;
+        asset_folder: string;
+        allowed_formats: string[];
+        overwrite: false;
+        transformation: string;
+      },
+      callback: (error: Error | null, result?: unknown) => void
+    ): NodeJS.WritableStream;
   };
 }
 
@@ -74,83 +83,42 @@ export async function getCloudinary(): Promise<CloudinaryClient> {
   return cloudinaryInstance;
 }
 
-/**
- * Generate signed upload parameters with server-enforced security.
- * 
- * The server signs ALL security-sensitive parameters including:
- * - public_id (exact destination)
- * - folder (enforced path)
- * - resource_type (image only)
- * - overwrite (false)
- * - unique_filename (false - we control naming)
- * - use_filename (false - we control naming)
- * - max_file_size (server-defined limit)
- * - allowed_formats (server-defined whitelist)
- * 
- * Transformation is NOT signed (Cloudinary limitation) but is server-defined.
- * Client receives signed params and must use exact public_id.
- */
-export async function generateSignedUploadParams(
-  folder: string,
-  publicId: string
-): Promise<{ params: Record<string, string>; folder: string }> {
-  const cloudinary = await getCloudinary();
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-  if (!cloudName || !apiKey || !apiSecret) {
-    throw new Error('Cloudinary config missing. Check CLOUDINARY_* env vars.');
-  }
-
-  const timestamp = Math.round(Date.now() / 1000);
-  // Server-defined restrictions - these are SIGNED and cannot be modified by client
-  const maxFileSize = 10 * 1024 * 1024; // 10 MB
-  const allowedFormats = 'jpg,jpeg,png,webp,avif';
-
-  // Build transformation string (server-defined, NOT signed - Cloudinary limitation)
-  // But we control it server-side
-  const transformation = 'q_auto,f_auto,w_2000,h_2000,c_limit';
-
-  // Build the params to sign - ALL security-sensitive params are signed
-  const paramsToSign: Record<string, string | number | boolean> = {
-    timestamp,
-    public_id: publicId,           // SIGNED - exact destination enforced
-    folder,                         // SIGNED - enforced path
-    resource_type: 'image',         // SIGNED - image only
-    overwrite: false,               // SIGNED - no overwrites
-    unique_filename: false,         // SIGNED - we control naming
-    use_filename: false,            // SIGNED - we control naming
-    max_file_size: maxFileSize,     // SIGNED - 10MB limit
-    allowed_formats: allowedFormats, // SIGNED - format whitelist
-  };
-
-  const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret!);
-
-  // Return signed params that client MUST use exactly
-  const params: Record<string, string> = {
-    signature,
-    timestamp: timestamp.toString(),
-    api_key: apiKey,
-    public_id: publicId,            // Client MUST use this exact public_id
-    folder,
-    resource_type: 'image',
-    overwrite: 'false',
-    unique_filename: 'false',
-    use_filename: 'false',
-    max_file_size: maxFileSize.toString(),
-    allowed_formats: allowedFormats,
-    // Transformation is server-defined but NOT signed (Cloudinary limitation)
-    // Client receives it and applies it
-    transformation,
-  };
-
-  return { params, folder };
-}
-
 export async function deleteImage(publicId: string): Promise<void> {
   const cloudinary = await getCloudinary();
   await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+}
+
+/** Upload a validated file through the server so size and resource type are enforced. */
+export async function uploadCloudinaryImage(
+  bytes: Buffer,
+  folder: string,
+  publicId: string
+): Promise<CloudinaryImageResource> {
+  const cloudinary = await getCloudinary();
+  const result = await new Promise<unknown>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream({
+      resource_type: 'image',
+      public_id: publicId,
+      asset_folder: folder,
+      allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'avif'],
+      overwrite: false,
+      transformation: 'q_auto,f_auto,w_2000,h_2000,c_limit',
+    }, (error, uploadResult) => {
+      if (error) reject(error);
+      else resolve(uploadResult);
+    });
+    Readable.from([bytes]).pipe(stream);
+  });
+  try {
+    return cloudinaryImageResourceSchema.parse(result);
+  } catch (error) {
+    try {
+      await deleteImage(publicId);
+    } catch (cleanupError) {
+      console.error('Could not remove invalid Cloudinary upload:', cleanupError);
+    }
+    throw error;
+  }
 }
 
 /** Load and validate server-side metadata for an uploaded image asset. */

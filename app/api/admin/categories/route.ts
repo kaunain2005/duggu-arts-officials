@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/firebase/auth";
 import { adminDb } from "@/lib/db/firestore";
 import { collections } from "@/lib/db/schemas";
-import { categoryCreateSchema, categoryFilterSchema, cursorPaginationSchema } from "@/lib/validation/schemas";
+import { categoryCreateSchema, categoryListQuerySchema } from "@/lib/validation/schemas";
 import { Query } from "firebase-admin/firestore";
 import { z } from "zod";
 import { Category } from "@/lib/types";
@@ -12,9 +12,9 @@ export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
 
-    const searchParams = Object.fromEntries(request.nextUrl.searchParams);
-    const { cursor, limit, sortBy, sortOrder, ...filters } = cursorPaginationSchema.parse(searchParams);
-    const { type, isActive, parentId } = categoryFilterSchema.parse(filters);
+    const { cursor, limit, sortBy, sortOrder, type, isActive, parentId } = categoryListQuerySchema.parse(
+      Object.fromEntries(request.nextUrl.searchParams)
+    );
 
     let query: Query = adminDb.collection(collections.categories);
 
@@ -22,13 +22,12 @@ export async function GET(request: NextRequest) {
     if (isActive !== undefined) query = query.where("isActive", "==", isActive);
     if (parentId) query = query.where("parentId", "==", parentId);
 
-    query = query.orderBy(sortBy || "sortOrder", sortOrder || "asc").limit(limit + 1);
+    query = query.orderBy(sortBy, sortOrder).limit(limit + 1);
 
     if (cursor) {
       const cursorDoc = await adminDb.collection(collections.categories).doc(cursor).get();
-      if (cursorDoc.exists) {
-        query = query.startAfter(cursorDoc);
-      }
+      if (!cursorDoc.exists) return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      query = query.startAfter(cursorDoc);
     }
 
     const snap = await query.get();
@@ -46,6 +45,12 @@ export async function GET(request: NextRequest) {
       hasMore,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },
@@ -85,6 +90,15 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHENTICATED") {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Validation failed", details: error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; ") },

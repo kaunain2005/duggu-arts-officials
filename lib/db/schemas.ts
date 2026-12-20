@@ -378,6 +378,7 @@ export const collections = {
   images: "images",
   categories: "categories",
   slugRegistry: "slugRegistry", // For enforcing unique slugs
+  skuRegistry: "skuRegistry",
   cloudinaryCleanup: "cloudinaryCleanup",
   orders: "orders",
   orderItems: "orderItems",
