@@ -110,27 +110,26 @@ function ProductPhoto({ image, name }: { image?: ProductImage; name: string }) {
   );
 }
 
-function ProductActions() {
+function ProductActions({ productId, onDelete, deleting }: { productId: string; onDelete: (productId: string) => void; deleting: boolean }) {
   return (
     <div className="flex items-center gap-1.5">
-      <button
-        type="button"
-        disabled
-        title="Product editing will be available in the next step"
-        aria-label="Edit product (coming soon)"
-        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 px-3 text-xs font-semibold text-stone-400 disabled:cursor-not-allowed disabled:opacity-70"
+      <Link
+        href={`/admin/products/${encodeURIComponent(productId)}/edit`}
+        aria-label="Edit product"
+        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 px-3 text-xs font-semibold text-stone-600 transition hover:border-rose-200 hover:text-rose-700"
       >
         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
         Edit
-      </button>
+      </Link>
       <button
         type="button"
-        disabled
-        title="Product deletion will be available in the next step"
-        aria-label="Delete product (coming soon)"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-stone-200 text-stone-400 disabled:cursor-not-allowed disabled:opacity-70"
+        onClick={() => onDelete(productId)}
+        disabled={deleting}
+        title="Delete product"
+        aria-label="Delete product"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
       >
-        <Trash2 className="h-4 w-4" aria-hidden="true" />
+        {deleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
       </button>
     </div>
   );
@@ -150,6 +149,26 @@ export default function AdminProductsClient() {
   const [error, setError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  async function handleDeleteProduct(productId: string) {
+    const product = products.find((item) => item.id === productId);
+    if (!product || !window.confirm(`Delete “${product.name}”? This cannot be undone. Products with orders, inventory, or referenced images may be protected by the server.`)) return;
+    setDeletingProductId(productId);
+    setActionNotice(null);
+    try {
+      const response = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, { method: 'DELETE' });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Could not delete this product.');
+      setActionNotice(`“${product.name}” was deleted.`);
+      setReload((value) => value + 1);
+    } catch (cause) {
+      setActionNotice(cause instanceof Error ? cause.message : 'Could not delete this product.');
+    } finally {
+      setDeletingProductId(null);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -349,6 +368,8 @@ export default function AdminProductsClient() {
           </div>
         )}
 
+        {actionNotice && <div role="status" className={`m-4 rounded-2xl border p-4 text-sm ${actionNotice.includes('was deleted') ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>{actionNotice}</div>}
+
         {loading ? (
           <div className="flex min-h-64 flex-col items-center justify-center gap-3 p-8 text-sm text-stone-500" role="status">
             <Loader2 className="h-7 w-7 animate-spin text-rose-500" aria-hidden="true" />
@@ -396,7 +417,7 @@ export default function AdminProductsClient() {
                         <td className="px-4 py-4 text-sm font-semibold text-stone-800">{formatPrice(product.salePrice ?? product.basePrice)}</td>
                         <td className="px-4 py-4"><ProductStock product={product} detail={detail} /></td>
                         <td className="px-4 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${statusClass(product.status)}`}>{product.status}</span></td>
-                        <td className="px-4 py-4"><div className="flex justify-end"><ProductActions /></div></td>
+                        <td className="px-4 py-4"><div className="flex justify-end"><ProductActions productId={product.id} onDelete={handleDeleteProduct} deleting={deletingProductId === product.id} /></div></td>
                       </tr>
                     );
                   })}
@@ -428,7 +449,7 @@ export default function AdminProductsClient() {
                         <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Stock</p>
                         <ProductStock product={product} detail={detail} />
                       </div>
-                      <ProductActions />
+                      <ProductActions productId={product.id} onDelete={handleDeleteProduct} deleting={deletingProductId === product.id} />
                     </div>
                   </article>
                 );

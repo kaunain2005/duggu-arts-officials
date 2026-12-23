@@ -7,6 +7,10 @@ import { registerHooks } from 'node:module';
 import { NextRequest } from 'next/server.js';
 import { Writable } from 'node:stream';
 
+// Keep route integration tests isolated from developer and production credentials.
+process.env.NODE_ENV = 'test';
+process.env.WHATSAPP_BUSINESS_NUMBER = '15550001111';
+
 const projectRoot = path.resolve(import.meta.dirname, '..');
 const resolveTsPath = (basePath) => {
   const filePath = `${basePath}.ts`;
@@ -229,6 +233,11 @@ registerHooks({
           export const Product = undefined;
           export const ProductVariant = undefined;
           export const ProductImage = undefined;
+          export const InventoryItem = undefined;
+          export const InventoryMovement = undefined;
+          export const Order = undefined;
+          export const OrderStatus = undefined;
+          export const OrderStatusHistory = undefined;
         `)}`,
         shortCircuit: true,
       };
@@ -319,6 +328,7 @@ test('all Phase 4 admin handlers reject unauthenticated or non-admin requests', 
     ['../app/api/admin/products/[id]/images/route.ts', 'GET'], ['../app/api/admin/products/[id]/images/route.ts', 'POST'],
     ['../app/api/admin/products/[id]/images/[imageId]/route.ts', 'PATCH'], ['../app/api/admin/products/[id]/images/[imageId]/route.ts', 'DELETE'],
     ['../app/api/admin/media/cleanup/route.ts', 'POST'], ['../app/api/upload/signed-url/route.ts', 'POST'],
+    ['../app/api/admin/orders/route.ts', 'GET'], ['../app/api/admin/orders/[id]/route.ts', 'PATCH'],
   ];
   globalThis.__phase4Mocks.requireAdmin = async () => { throw new Error('UNAUTHENTICATED'); };
   for (const [modulePath, method] of handlers) {
@@ -352,6 +362,8 @@ test('Phase 4 handlers reject invalid query and body inputs before database writ
     ['../app/api/admin/products/[id]/images/route.ts', 'POST', 'http://localhost/api/admin/products/p1/images', {}],
     ['../app/api/admin/categories/[id]/image/route.ts', 'PUT', 'http://localhost/api/admin/categories/c1/image', {}],
     ['../app/api/admin/media/cleanup/route.ts', 'POST', 'http://localhost/api/admin/media/cleanup?limit=0'],
+    ['../app/api/admin/orders/route.ts', 'GET', 'http://localhost/api/admin/orders?limit=0'],
+    ['../app/api/admin/orders/[id]/route.ts', 'PATCH', 'http://localhost/api/admin/orders/o1', {}],
   ];
   for (const [modulePath, method, url, body] of invalidCases) {
     const route = await import(modulePath);
@@ -362,6 +374,61 @@ test('Phase 4 handlers reject invalid query and body inputs before database writ
     });
     const response = await route[method](request, { params: Promise.resolve({ id: 'p1', variantId: 'v1' }) });
     assert.ok([400, 422].includes(response.status), `${method} ${modulePath}: ${response.status}`);
+  }
+  globalThis.__phase4Mocks.requireAuth = async () => ({ uid: 'customer-test', email: 'customer@example.test', role: 'customer' });
+  const customerOrders = await import('../app/api/orders/route.ts');
+  const invalidOrder = await customerOrders.POST(new NextRequest('http://localhost/api/orders', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [], idempotencyKey: '' }),
+  }));
+  assert.equal(invalidOrder.status, 422);
+});
+
+test('WhatsApp checkout creates an idempotent unpaid order using server product pricing', async () => {
+  const previousNumber = process.env.WHATSAPP_BUSINESS_NUMBER;
+  process.env.WHATSAPP_BUSINESS_NUMBER = '15550001111';
+  try {
+    const db = new MemoryFirestore();
+    globalThis.__phase4Mocks.db = db;
+    globalThis.__phase4Mocks.requireAuth = async () => ({ uid: 'customer-test', email: 'customer@example.test', role: 'customer' });
+    db.seed('products/p1', { id: 'p1', name: 'Rose Gift', slug: 'rose-gift', status: 'published', type: 'made_to_order', basePrice: 999 });
+    db.seed('products/p1/variants/v1', { id: 'v1', name: 'Single', isActive: true, price: 1200 });
+    const route = await import('../app/api/orders/route.ts');
+    const request = () => new NextRequest('http://localhost/api/orders', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ productId: 'p1', variantId: 'v1', quantity: 2 }], idempotencyKey: 'checkout-key-1',
+        shippingAddress: { label: 'home', fullName: 'Test Customer', phone: '+919876543210', addressLine1: '1 Test Lane', city: 'Pune', state: 'Maharashtra', pincode: '411001', country: 'India' },
+      }),
+    });
+    const created = await route.POST(request());
+    assert.equal(created.status, 201);
+    const payload = await created.json();
+    assert.equal(payload.data.status, 'pending');
+    assert.equal(payload.data.paymentStatus, 'pending');
+    assert.match(payload.data.whatsappUrl, /^https:\/\/wa\.me\/15550001111\?/);
+    const order = db.documents.get(`orders/${payload.data.orderId}`);
+    assert.equal(order.total, 2400);
+    assert.equal(order.items[0].unitPrice, 1200);
+    globalThis.__phase4Mocks.requireAdmin = async () => ({ uid: 'admin-test', role: 'admin' });
+    const adminRoute = await import('../app/api/admin/orders/[id]/route.ts');
+    const paymentUpdate = await adminRoute.PATCH(new NextRequest(`http://localhost/api/admin/orders/${payload.data.orderId}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paymentStatus: 'paid' }),
+    }), { params: Promise.resolve({ id: payload.data.orderId }) });
+    assert.equal(paymentUpdate.status, 200);
+    assert.equal(db.documents.get(`orders/${payload.data.orderId}`).paymentStatus, 'paid');
+    assert.equal(db.documents.get(`orders/${payload.data.orderId}`).status, 'pending');
+    const progressUpdate = await adminRoute.PATCH(new NextRequest(`http://localhost/api/admin/orders/${payload.data.orderId}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ progress: 'in_progress' }),
+    }), { params: Promise.resolve({ id: payload.data.orderId }) });
+    assert.equal(progressUpdate.status, 200);
+    assert.equal(db.documents.get(`orders/${payload.data.orderId}`).status, 'preparing');
+    assert.equal(db.documents.get(`orders/${payload.data.orderId}`).paymentStatus, 'paid');
+    const retried = await route.POST(request());
+    assert.equal(retried.status, 200);
+    assert.equal([...db.documents.keys()].filter((key) => key.startsWith('orders/')).length, 1);
+  } finally {
+    if (previousNumber === undefined) delete process.env.WHATSAPP_BUSINESS_NUMBER;
+    else process.env.WHATSAPP_BUSINESS_NUMBER = previousNumber;
   }
 });
 

@@ -19,7 +19,7 @@ export const env = createEnv({
     FIREBASE_SESSION_COOKIE_MAX_AGE: z.coerce.number().default(604800),
 
     // WhatsApp
-    WHATSAPP_BUSINESS_NUMBER: z.string().min(1),
+    WHATSAPP_BUSINESS_NUMBER: z.string().trim().regex(/^\+?[1-9]\d{7,14}$/, 'Use the WhatsApp number in international format, such as +919876543210'),
 
     // Admin
     INITIAL_ADMIN_EMAIL: z.string().email(),

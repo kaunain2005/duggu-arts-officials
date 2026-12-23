@@ -219,6 +219,10 @@ export async function createOrderWithStockValidation(
   order: Omit<Order, "id" | "createdAt" | "updatedAt"> & { id: string }
 ): Promise<void> {
   await runTransaction(async (transaction) => {
+    const orderRef = getDocRef(collections.orders, order.id);
+    const existingOrderSnap = await transaction.get(orderRef);
+    if (existingOrderSnap.exists) return;
+
     const trackedItems = aggregateStockItems(order.items
       .filter((item) => item.productType === 'tracked_inventory')
       .map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })));
@@ -242,7 +246,6 @@ export async function createOrderWithStockValidation(
       }
     }
 
-    const orderRef = getDocRef(collections.orders, order.id);
     transaction.set(orderRef, {
       ...order,
       createdAt: serverTimestamp(),
