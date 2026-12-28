@@ -1,28 +1,28 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { useAuth } from "@/hooks/useAuth";
-import { Mail, Lock, Eye, EyeOff, User, Phone, Loader2 } from "lucide-react";
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
+import { Mail, Lock, Eye, EyeOff, User, Phone, Loader2 } from 'lucide-react';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { register, error: authError, loading: authLoading } = useAuth();
-  
+
   const [formData, setFormData] = useState({
-    displayName: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-    phoneNumber: "",
+    displayName: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    phoneNumber: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,60 +30,70 @@ export default function RegisterPage() {
     setError(null);
 
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
+      setError('Passwords do not match');
       return;
     }
 
     if (formData.password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError('Password must be at least 8 characters');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      await register(formData.email, formData.password, formData.displayName, formData.phoneNumber || undefined);
-      router.push("/login?registered=true");
+      await register(
+        formData.email,
+        formData.password,
+        formData.displayName,
+        formData.phoneNumber || undefined
+      );
+      router.push('/login?registered=true');
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Registration failed. Please try again.");
+      setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+    <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block mb-6">
-            <span className="text-2xl font-bold text-primary">Duggu Arts</span>
+        <div className="mb-8 text-center">
+          <Link href="/" className="mb-6 inline-block">
+            <span className="text-primary text-2xl font-bold">Duggu Arts</span>
           </Link>
-          <h1 className="text-3xl font-bold text-foreground">Create your account</h1>
-          <p className="text-muted-foreground mt-2">Join us and start shopping for handmade flowers</p>
+          <h1 className="text-foreground font-serif text-3xl font-semibold">Create your account</h1>
+          <p className="text-muted-foreground mt-2">
+            Join us and start shopping for handmade flowers
+          </p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
+        <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
           {(error || authError) && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg text-sm">
+            <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 rounded-lg border p-3 text-sm">
               {error || authError}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="displayName" className="block text-sm font-medium text-foreground mb-1">
+              <label
+                htmlFor="displayName"
+                className="text-foreground mb-1 block text-sm font-medium"
+              >
                 Full Name
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <User className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                 <input
                   id="displayName"
                   name="displayName"
                   type="text"
                   value={formData.displayName}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
                   placeholder="John Doe"
                   required
                   disabled={isLoading || authLoading}
@@ -92,18 +102,18 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="email" className="text-foreground mb-1 block text-sm font-medium">
                 Email
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Mail className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                 <input
                   id="email"
                   name="email"
                   type="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
                   placeholder="you@example.com"
                   required
                   disabled={isLoading || authLoading}
@@ -112,18 +122,21 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="phoneNumber" className="block text-sm font-medium text-foreground mb-1">
+              <label
+                htmlFor="phoneNumber"
+                className="text-foreground mb-1 block text-sm font-medium"
+              >
                 Phone Number (optional)
               </label>
               <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Phone className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                 <input
                   id="phoneNumber"
                   name="phoneNumber"
                   type="tel"
                   value={formData.phoneNumber}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
                   placeholder="+91 XXXXX XXXXX"
                   disabled={isLoading || authLoading}
                 />
@@ -131,18 +144,18 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="password" className="text-foreground mb-1 block text-sm font-medium">
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Lock className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                 <input
                   id="password"
                   name="password"
-                  type={showPassword ? "text" : "password"}
+                  type={showPassword ? 'text' : 'password'}
                   value={formData.password}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-12 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-12 focus:border-transparent focus:outline-none focus:ring-2"
                   placeholder="••••••••"
                   required
                   disabled={isLoading || authLoading}
@@ -151,26 +164,29 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground absolute right-3 top-1/2 -translate-y-1/2"
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
             </div>
 
             <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-foreground mb-1">
+              <label
+                htmlFor="confirmPassword"
+                className="text-foreground mb-1 block text-sm font-medium"
+              >
                 Confirm Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Lock className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                 <input
                   id="confirmPassword"
                   name="confirmPassword"
-                  type={showPassword ? "text" : "password"}
+                  type={showPassword ? 'text' : 'password'}
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
                   placeholder="••••••••"
                   required
                   disabled={isLoading || authLoading}
@@ -183,47 +199,51 @@ export default function RegisterPage() {
                 type="checkbox"
                 id="terms"
                 required
-                className="w-4 h-4 mt-0.5 rounded border-input text-primary focus:ring-primary"
+                className="border-input text-primary focus:ring-primary mt-0.5 h-4 w-4 rounded"
               />
-              <label htmlFor="terms" className="text-sm text-muted-foreground">
-                I agree to the{" "}
-                <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
-                {" "}and{" "}
-                <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+              <label htmlFor="terms" className="text-muted-foreground text-sm">
+                I agree to the{' '}
+                <Link href="/terms" className="text-primary hover:underline">
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link href="/privacy" className="text-primary hover:underline">
+                  Privacy Policy
+                </Link>
               </label>
             </div>
 
             <button
               type="submit"
               disabled={isLoading || authLoading}
-              className="w-full py-2.5 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring w-full rounded-lg py-2.5 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isLoading || authLoading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Creating account...
                 </span>
               ) : (
-                "Create account"
+                'Create account'
               )}
             </button>
           </form>
 
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
+              <span className="border-border w-full border-t" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+              <span className="bg-card text-muted-foreground px-2">Or continue with</span>
             </div>
           </div>
 
           <button
             onClick={() => {}}
             disabled
-            className="w-full py-2.5 border border-input bg-background rounded-lg font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+            className="border-input bg-background hover:bg-muted focus:ring-ring flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
+            <svg className="h-5 w-5" viewBox="0 0 24 24">
               <path
                 fill="currentColor"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -245,9 +265,9 @@ export default function RegisterPage() {
           </button>
         </div>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link href="/login" className="text-primary hover:underline font-medium">
+        <p className="text-muted-foreground mt-6 text-center text-sm">
+          Already have an account?{' '}
+          <Link href="/login" className="text-primary font-medium hover:underline">
             Sign in
           </Link>
         </p>

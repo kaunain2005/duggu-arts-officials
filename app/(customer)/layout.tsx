@@ -27,7 +27,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-background">
       {/* Desktop sidebar - ALWAYS rendered for Instant Navigation */}
-      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:w-64 md:z-30 bg-card border-r border-border flex flex-col">
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:w-64 md:z-30 md:flex bg-card border-r border-border flex-col">
         <div className="flex flex-col h-full">
           {/* Header */}
           <div className="p-4 border-b border-border flex-shrink-0">
@@ -90,7 +90,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
         onClick={() => setMobileMenuOpen(true)}
         className="fixed top-4 left-4 z-40 md:hidden p-2 rounded-lg bg-card border border-border shadow-lg"
         aria-label="Open menu"
-        aria-expanded={false}
+        aria-expanded={mobileMenuOpen}
         aria-controls="mobile-sidebar"
       >
         <Menu className="w-6 h-6 text-foreground" />
@@ -102,12 +102,14 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
           id="mobile-sidebar"
           className="fixed inset-0 z-40 md:hidden bg-black/50"
           onClick={() => setMobileMenuOpen(false)}
-          aria-hidden="true"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile menu"
         >
-          <div className="fixed inset-y-0 left-0 w-64 bg-card border-r border-border shadow-xl">
+          <div
+            className="fixed inset-y-0 left-0 w-64 bg-card border-r border-border shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h2 className="text-lg font-semibold text-foreground">My Account</h2>
               <button

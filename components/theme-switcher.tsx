@@ -1,80 +1,56 @@
 'use client';
 
-import { useThemeMode, getThemeLabel, getThemeIcon } from '@/lib/theme/theme-utils';
-import { Sun, Moon, Heart, Monitor } from 'lucide-react';
-import { cn } from '@/lib/utils/formatting';
+import { Flower2, Moon, Sun } from 'lucide-react';
+import { useThemeMode, getThemeLabel, type ThemeMode } from '@/lib/theme/theme-utils';
 
-const iconMap = {
-  sun: Sun,
-  moon: Moon,
-  heart: Heart,
-  monitor: Monitor,
-};
+const themeOrder: ThemeMode[] = ['light', 'pink', 'dark'];
+const themeIcon = { light: Sun, pink: Flower2, dark: Moon };
 
 export function ThemeSwitcher() {
-  const { theme, setTheme, themes, mounted } = useThemeMode();
-
-  if (!mounted) {
-    return (
-      <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-1">
-        <div className="bg-muted h-8 w-8 animate-pulse rounded" />
-      </div>
-    );
-  }
+  const { theme, setTheme, mounted } = useThemeMode();
+  const currentIndex = themeOrder.indexOf(theme);
+  const nextTheme = themeOrder[(currentIndex + 1) % themeOrder.length];
+  const Icon = themeIcon[theme];
 
   return (
-    <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-1">
-      {themes.map((t) => {
-        const Icon = iconMap[getThemeIcon(t) as keyof typeof iconMap];
-        const isActive = theme === t;
-        return (
-          <button
-            key={t}
-            onClick={() => setTheme(t)}
-            className={cn(
-              'relative flex h-8 w-8 items-center justify-center rounded-md transition-all duration-200',
-              'focus:ring-ring focus:outline-none focus:ring-2 focus:ring-offset-2',
-              isActive
-                ? 'bg-background text-primary shadow-sm'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-            )}
-            title={getThemeLabel(t)}
-            aria-label={`Switch to ${getThemeLabel(t)} theme`}
-            aria-pressed={isActive}
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      onClick={() => setTheme(nextTheme)}
+      disabled={!mounted}
+      aria-label={`Current theme: ${getThemeLabel(theme)}. Switch to ${getThemeLabel(nextTheme)} theme.`}
+      title={`${getThemeLabel(theme)} theme · switch to ${getThemeLabel(nextTheme)}`}
+      className="border-border bg-card/75 text-foreground hover:border-primary/40 hover:bg-card focus-visible:ring-ring group inline-flex h-10 items-center gap-2 rounded-full border px-3 shadow-sm backdrop-blur transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 disabled:cursor-wait"
+    >
+      <span className="bg-primary/10 text-primary relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full">
+        <Icon
+          key={mounted ? theme : 'loading'}
+          className="h-3.5 w-3.5 animate-[theme-arrive_260ms_ease-out]"
+          aria-hidden="true"
+        />
+      </span>
+      <span className="hidden text-xs font-semibold sm:inline">
+        {mounted ? getThemeLabel(theme) : 'Theme'}
+      </span>
+      <span className="sr-only">Click to cycle White, Pink, and Dark themes</span>
+    </button>
   );
 }
 
 export function ThemeSelect() {
   const { theme, setTheme, mounted } = useThemeMode();
 
-  if (!mounted) {
-    return (
-      <select
-        className="bg-background border-input appearance-none rounded-md border px-3 py-2 text-sm"
-        disabled
-      >
-        <option>Loading...</option>
-      </select>
-    );
-  }
+  if (!mounted) return null;
 
   return (
     <select
       value={theme}
-      onChange={(e) => setTheme(e.target.value as 'light' | 'dark' | 'pink' | 'system')}
-      className="bg-background border-input focus:ring-ring appearance-none rounded-md border px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2"
+      onChange={(event) => setTheme(event.target.value as ThemeMode)}
+      className="border-input bg-background focus:ring-ring rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2"
       aria-label="Select theme"
     >
-      <option value="system">System</option>
-      <option value="light">Light</option>
+      <option value="light">White</option>
+      <option value="pink">Pink</option>
       <option value="dark">Dark</option>
-      <option value="pink">Soft Pink</option>
     </select>
   );
 }

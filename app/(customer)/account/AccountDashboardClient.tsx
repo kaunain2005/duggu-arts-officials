@@ -1,25 +1,53 @@
 //app/(customer)/account/AccountDashboardClient.tsx
-"use client";
+'use client';
 export const instant = false;
-import { useAuth } from "@/hooks/useAuth";
-import Link from "next/link";
-import { Package, Heart, User, MapPin, Truck, CreditCard, Calendar, Clock, CheckCircle, AlertCircle } from "lucide-react";
-import { formatPrice } from "@/lib/utils/formatting";
+import { useAuth } from '@/hooks/useAuth';
+import Link from 'next/link';
+import { Package, Heart, User, MapPin, Truck, Clock, CheckCircle, AlertCircle } from 'lucide-react';
+import { formatPrice } from '@/lib/utils/formatting';
 
 export default function AccountDashboardClient() {
   const { profile, user } = useAuth();
 
   const stats = [
-    { name: "Total Orders", value: "0", icon: Package, href: "/account/orders", color: "text-blue-500", bg: "bg-blue-500/10" },
-    { name: "Wishlist Items", value: "0", icon: Heart, href: "/account/wishlist", color: "text-pink-500", bg: "bg-pink-500/10" },
-    { name: "Saved Addresses", value: "0", icon: MapPin, href: "/account/addresses", color: "text-green-500", bg: "bg-green-500/10" },
-    { name: "Pending Orders", value: "0", icon: Clock, href: "/account/orders", color: "text-orange-500", bg: "bg-orange-500/10" },
+    {
+      name: 'Total Orders',
+      value: '0',
+      icon: Package,
+      href: '/account/orders',
+      color: 'text-primary',
+      bg: 'bg-primary/10',
+    },
+    {
+      name: 'Wishlist Items',
+      value: '0',
+      icon: Heart,
+      href: '/account/wishlist',
+      color: 'text-primary',
+      bg: 'bg-secondary',
+    },
+    {
+      name: 'Saved Addresses',
+      value: '0',
+      icon: MapPin,
+      href: '/account/addresses',
+      color: 'text-accent-foreground',
+      bg: 'bg-accent',
+    },
+    {
+      name: 'Pending Orders',
+      value: '0',
+      icon: Clock,
+      href: '/account/orders',
+      color: 'text-brand-honey',
+      bg: 'bg-brand-honey/10',
+    },
   ];
 
   interface Order {
     id: string;
     date: string;
-    status: "delivered" | "shipped" | "confirmed" | "pending" | "cancelled";
+    status: 'delivered' | 'shipped' | 'confirmed' | 'pending' | 'cancelled';
     total: number;
   }
 
@@ -30,21 +58,27 @@ export default function AccountDashboardClient() {
   return (
     <div className="space-y-8">
       {/* Welcome Section */}
-      <div className="bg-gradient-to-r from-primary/10 to-pink-100 rounded-2xl p-6 md:p-8 border border-primary/20">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="from-primary/10 to-secondary border-primary/20 rounded-2xl border bg-gradient-to-r p-6 md:p-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-              Welcome back, {profile?.displayName || user?.displayName || "User"}!
+            <h1 className="text-foreground text-2xl text-3xl font-semibold md:font-serif">
+              Welcome back, {profile?.displayName || user?.displayName || 'User'}!
             </h1>
             <p className="text-muted-foreground mt-1">
               Here&apos;s what&apos;s happening with your account.
             </p>
           </div>
           <div className="flex gap-3">
-            <Link href="/account/orders" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 transition-colors">
+            <Link
+              href="/account/orders"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg px-4 py-2 font-medium transition-colors"
+            >
               View Orders
             </Link>
-            <Link href="/shop" className="px-4 py-2 border border-input bg-background rounded-lg font-medium hover:bg-muted transition-colors">
+            <Link
+              href="/products"
+              className="border-input bg-background hover:bg-muted rounded-lg border px-4 py-2 font-medium transition-colors"
+            >
               Continue Shopping
             </Link>
           </div>
@@ -52,17 +86,17 @@ export default function AccountDashboardClient() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {stats.map((stat) => (
           <Link key={stat.name} href={stat.href} className="block">
-            <div className="bg-card rounded-xl p-5 border border-border hover:border-primary/50 hover:shadow-md transition-all">
+            <div className="bg-card border-border hover:border-primary/50 rounded-xl border p-5 transition-all hover:shadow-md">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">{stat.name}</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">{stat.value}</p>
+                  <p className="text-muted-foreground text-sm">{stat.name}</p>
+                  <p className="text-foreground mt-1 text-2xl font-bold">{stat.value}</p>
                 </div>
-                <div className={cn(stat.bg, "rounded-lg p-3")}>
-                  <stat.icon className={cn(stat.color, "w-6 h-6")} />
+                <div className={cn(stat.bg, 'rounded-lg p-3')}>
+                  <stat.icon className={cn(stat.color, 'h-6 w-6')} />
                 </div>
               </div>
             </div>
@@ -72,20 +106,23 @@ export default function AccountDashboardClient() {
 
       {/* Recent Orders Section */}
       <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-foreground">Recent Orders</h2>
-          <Link href="/account/orders" className="text-sm text-primary hover:underline">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-foreground text-xl font-semibold">Recent Orders</h2>
+          <Link href="/account/orders" className="text-primary text-sm hover:underline">
             View all orders
           </Link>
         </div>
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="bg-card border-border overflow-hidden rounded-xl border">
           {recentOrders.length === 0 ? (
             <div className="p-8 text-center">
-              <Package className="w-12 h-12 text-muted-foreground/50 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-foreground mb-2">No orders yet</h3>
+              <Package className="text-muted-foreground/50 mx-auto mb-4 h-12 w-12" />
+              <h3 className="text-foreground mb-2 text-lg font-medium">No orders yet</h3>
               <p className="text-muted-foreground mb-4">Start shopping to see your orders here.</p>
-              <Link href="/shop" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 transition-colors">
-                <Truck className="w-4 h-4" />
+              <Link
+                href="/shop"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-2 rounded-lg px-4 py-2 font-medium transition-colors"
+              >
+                <Truck className="h-4 w-4" />
                 Start Shopping
               </Link>
             </div>
@@ -93,7 +130,7 @@ export default function AccountDashboardClient() {
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-muted/50">
-                  <tr className="text-left text-sm text-muted-foreground">
+                  <tr className="text-muted-foreground text-left text-sm">
                     <th className="p-4 font-medium">Order</th>
                     <th className="p-4 font-medium">Date</th>
                     <th className="p-4 font-medium">Status</th>
@@ -101,33 +138,40 @@ export default function AccountDashboardClient() {
                     <th className="p-4 font-medium">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-border divide-y">
                   {recentOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-muted/50">
                       <td className="p-4">
-                        <span className="font-mono text-sm text-foreground">{order.id}</span>
+                        <span className="text-foreground font-mono text-sm">{order.id}</span>
                       </td>
-                      <td className="p-4 text-sm text-muted-foreground">{order.date}</td>
+                      <td className="text-muted-foreground p-4 text-sm">{order.date}</td>
                       <td className="p-4">
-                        <span className={cn(
-                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium",
-                          order.status === "delivered" && "bg-green-100 text-green-700",
-                          order.status === "shipped" && "bg-blue-100 text-blue-700",
-                          order.status === "confirmed" && "bg-yellow-100 text-yellow-700",
-                          order.status === "pending" && "bg-gray-100 text-gray-700",
-                          order.status === "cancelled" && "bg-red-100 text-red-700"
-                        )}>
-                          {order.status === "delivered" && <CheckCircle className="w-3 h-3" />}
-                          {order.status === "shipped" && <Truck className="w-3 h-3" />}
-                          {order.status === "confirmed" && <Clock className="w-3 h-3" />}
-                          {order.status === "pending" && <Clock className="w-3 h-3" />}
-                          {order.status === "cancelled" && <AlertCircle className="w-3 h-3" />}
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium',
+                            order.status === 'delivered' && 'bg-green-100 text-green-700',
+                            order.status === 'shipped' && 'bg-blue-100 text-blue-700',
+                            order.status === 'confirmed' && 'bg-yellow-100 text-yellow-700',
+                            order.status === 'pending' && 'bg-gray-100 text-gray-700',
+                            order.status === 'cancelled' && 'bg-red-100 text-red-700'
+                          )}
+                        >
+                          {order.status === 'delivered' && <CheckCircle className="h-3 w-3" />}
+                          {order.status === 'shipped' && <Truck className="h-3 w-3" />}
+                          {order.status === 'confirmed' && <Clock className="h-3 w-3" />}
+                          {order.status === 'pending' && <Clock className="h-3 w-3" />}
+                          {order.status === 'cancelled' && <AlertCircle className="h-3 w-3" />}
                           {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
                         </span>
                       </td>
-                      <td className="p-4 text-sm font-medium text-foreground">{formatPrice(order.total)}</td>
+                      <td className="text-foreground p-4 text-sm font-medium">
+                        {formatPrice(order.total)}
+                      </td>
                       <td className="p-4">
-                        <Link href={`/account/orders/${order.id}`} className="text-sm text-primary hover:underline">
+                        <Link
+                          href={`/account/orders/${order.id}`}
+                          className="text-primary text-sm hover:underline"
+                        >
                           View details
                         </Link>
                       </td>
@@ -141,34 +185,54 @@ export default function AccountDashboardClient() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Link href="/account/profile" className="group bg-card rounded-xl p-5 border border-border hover:border-primary/50 hover:shadow-md transition-all">
-          <div className={cn("rounded-lg p-3", "bg-blue-500/10")}>
-            <User className={cn("text-blue-500", "w-6 h-6")} />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Link
+          href="/account/profile"
+          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+        >
+          <div className={cn('rounded-lg p-3', 'bg-primary/10')}>
+            <User className={cn('text-primary', 'h-6 w-6')} />
           </div>
-          <h3 className="font-medium text-foreground mt-3 group-hover:text-primary transition-colors">Edit Profile</h3>
-          <p className="text-sm text-muted-foreground mt-1">Update your personal information</p>
+          <h3 className="text-foreground group-hover:text-primary mt-3 font-medium transition-colors">
+            Edit Profile
+          </h3>
+          <p className="text-muted-foreground mt-1 text-sm">Update your personal information</p>
         </Link>
-        <Link href="/account/addresses" className="group bg-card rounded-xl p-5 border border-border hover:border-primary/50 hover:shadow-md transition-all">
-          <div className={cn("rounded-lg p-3", "bg-green-500/10")}>
-            <MapPin className={cn("text-green-500", "w-6 h-6")} />
+        <Link
+          href="/account/addresses"
+          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+        >
+          <div className={cn('rounded-lg p-3', 'bg-accent')}>
+            <MapPin className={cn('text-accent-foreground', 'h-6 w-6')} />
           </div>
-          <h3 className="font-medium text-foreground mt-3 group-hover:text-primary transition-colors">Manage Addresses</h3>
-          <p className="text-sm text-muted-foreground mt-1">Add or edit delivery addresses</p>
+          <h3 className="text-foreground group-hover:text-primary mt-3 font-medium transition-colors">
+            Manage Addresses
+          </h3>
+          <p className="text-muted-foreground mt-1 text-sm">Add or edit delivery addresses</p>
         </Link>
-        <Link href="/account/wishlist" className="group bg-card rounded-xl p-5 border border-border hover:border-primary/50 hover:shadow-md transition-all">
-          <div className={cn("rounded-lg p-3", "bg-pink-500/10")}>
-            <Heart className={cn("text-pink-500", "w-6 h-6")} />
+        <Link
+          href="/account/wishlist"
+          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+        >
+          <div className={cn('rounded-lg p-3', 'bg-secondary')}>
+            <Heart className={cn('text-primary', 'h-6 w-6')} />
           </div>
-          <h3 className="font-medium text-foreground mt-3 group-hover:text-primary transition-colors">My Wishlist</h3>
-          <p className="text-sm text-muted-foreground mt-1">View saved items</p>
+          <h3 className="text-foreground group-hover:text-primary mt-3 font-medium transition-colors">
+            My Wishlist
+          </h3>
+          <p className="text-muted-foreground mt-1 text-sm">View saved items</p>
         </Link>
-        <Link href="/account/orders" className="group bg-card rounded-xl p-5 border border-border hover:border-primary/50 hover:shadow-md transition-all">
-          <div className={cn("rounded-lg p-3", "bg-purple-500/10")}>
-            <Package className={cn("text-purple-500", "w-6 h-6")} />
+        <Link
+          href="/account/orders"
+          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+        >
+          <div className={cn('rounded-lg p-3', 'bg-brand-sage/10')}>
+            <Package className={cn('text-brand-sage', 'h-6 w-6')} />
           </div>
-          <h3 className="font-medium text-foreground mt-3 group-hover:text-primary transition-colors">Order History</h3>
-          <p className="text-sm text-muted-foreground mt-1">Track and manage orders</p>
+          <h3 className="text-foreground group-hover:text-primary mt-3 font-medium transition-colors">
+            Order History
+          </h3>
+          <p className="text-muted-foreground mt-1 text-sm">Track and manage orders</p>
         </Link>
       </div>
     </div>
@@ -176,5 +240,5 @@ export default function AccountDashboardClient() {
 }
 
 function cn(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(" ");
+  return classes.filter(Boolean).join(' ');
 }

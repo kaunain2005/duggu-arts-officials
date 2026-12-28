@@ -18,8 +18,8 @@ export function useThemeMode() {
   const availableThemes = themes as ThemeMode[];
 
   const toggleTheme = () => {
-    if (currentTheme === 'light') setTheme('dark');
-    else if (currentTheme === 'dark') setTheme('pink');
+    if (currentTheme === 'light') setTheme('pink');
+    else if (currentTheme === 'pink') setTheme('dark');
     else setTheme('light');
   };
 
@@ -47,11 +47,11 @@ export function useThemeMode() {
 export function getThemeLabel(theme: ThemeMode): string {
   switch (theme) {
     case 'light':
-      return 'Light';
+      return 'White';
     case 'dark':
       return 'Dark';
     case 'pink':
-      return 'Soft Pink';
+      return 'Pink';
     default:
       return 'System';
   }

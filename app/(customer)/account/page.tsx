@@ -1,5 +1,5 @@
 // src/app/(customer)/account/page.tsx
-import AccountDashboardClient from "./AccountDashboardClient";
+import AccountDashboardClient from './AccountDashboardClient';
 
 export const instant = false;
 

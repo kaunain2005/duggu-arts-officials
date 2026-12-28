@@ -1,181 +1,193 @@
-import "server-only";
+import 'server-only';
 
 export interface FirestoreIndex {
   collectionGroup: string;
-  queryScope: "COLLECTION" | "COLLECTION_GROUP";
-  fields: Array<{ fieldPath: string; order?: "ASCENDING" | "DESCENDING"; arrayConfig?: "CONTAINS" }>;
+  queryScope: 'COLLECTION' | 'COLLECTION_GROUP';
+  fields: Array<{
+    fieldPath: string;
+    order?: 'ASCENDING' | 'DESCENDING';
+    arrayConfig?: 'CONTAINS';
+  }>;
 }
 
 export const requiredIndexes: FirestoreIndex[] = [
   {
-    collectionGroup: "products",
-    queryScope: "COLLECTION",
+    collectionGroup: 'products',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "categoryId", order: "ASCENDING" },
-      { fieldPath: "isFeatured", order: "DESCENDING" },
-      { fieldPath: "sortOrder", order: "ASCENDING" },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'name', order: 'ASCENDING' },
     ],
   },
   {
-    collectionGroup: "products",
-    queryScope: "COLLECTION",
+    collectionGroup: 'products',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "slug", order: "ASCENDING" },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'categoryId', order: 'ASCENDING' },
+      { fieldPath: 'isFeatured', order: 'DESCENDING' },
+      { fieldPath: 'sortOrder', order: 'ASCENDING' },
     ],
   },
   {
-    collectionGroup: "products",
-    queryScope: "COLLECTION",
+    collectionGroup: 'products',
+    queryScope: 'COLLECTION',
+    fields: [{ fieldPath: 'slug', order: 'ASCENDING' }],
+  },
+  {
+    collectionGroup: 'products',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "categoryId", order: "ASCENDING" },
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'categoryId', order: 'ASCENDING' },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "products",
-    queryScope: "COLLECTION",
+    collectionGroup: 'products',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "isFeatured", order: "DESCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'isFeatured', order: 'DESCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "variants",
-    queryScope: "COLLECTION_GROUP",
+    collectionGroup: 'variants',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "productId", order: "ASCENDING" },
-      { fieldPath: "isActive", order: "ASCENDING" },
-      { fieldPath: "sortOrder", order: "ASCENDING" },
+      { fieldPath: 'productId', order: 'ASCENDING' },
+      { fieldPath: 'isActive', order: 'ASCENDING' },
+      { fieldPath: 'sortOrder', order: 'ASCENDING' },
     ],
   },
   {
-    collectionGroup: "orders",
-    queryScope: "COLLECTION",
+    collectionGroup: 'orders',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "orders",
-    queryScope: "COLLECTION",
+    collectionGroup: 'orders',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "orders",
-    queryScope: "COLLECTION",
+    collectionGroup: 'orders',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "orders",
-    queryScope: "COLLECTION",
+    collectionGroup: 'orders',
+    queryScope: 'COLLECTION',
+    fields: [{ fieldPath: 'idempotencyKey', order: 'ASCENDING' }],
+  },
+  {
+    collectionGroup: 'inventory',
+    queryScope: 'COLLECTION',
+    fields: [{ fieldPath: 'availableStock', order: 'ASCENDING' }],
+  },
+  {
+    collectionGroup: 'inventory',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "idempotencyKey", order: "ASCENDING" },
+      { fieldPath: 'productId', order: 'ASCENDING' },
+      { fieldPath: 'variantId', order: 'ASCENDING' },
     ],
   },
   {
-    collectionGroup: "inventory",
-    queryScope: "COLLECTION",
+    collectionGroup: 'reviews',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "availableStock", order: "ASCENDING" },
+      { fieldPath: 'productId', order: 'ASCENDING' },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "inventory",
-    queryScope: "COLLECTION",
+    collectionGroup: 'reviews',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "productId", order: "ASCENDING" },
-      { fieldPath: "variantId", order: "ASCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "reviews",
-    queryScope: "COLLECTION",
+    collectionGroup: 'customRequests',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "productId", order: "ASCENDING" },
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "reviews",
-    queryScope: "COLLECTION",
+    collectionGroup: 'customRequests',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "customRequests",
-    queryScope: "COLLECTION",
+    collectionGroup: 'inventoryMovements',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'productId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "customRequests",
-    queryScope: "COLLECTION",
+    collectionGroup: 'inventoryMovements',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "status", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'referenceId', order: 'ASCENDING' },
+      { fieldPath: 'referenceType', order: 'ASCENDING' },
     ],
   },
   {
-    collectionGroup: "inventoryMovements",
-    queryScope: "COLLECTION_GROUP",
+    collectionGroup: 'orders',
+    queryScope: 'COLLECTION',
     fields: [
-      { fieldPath: "productId", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "inventoryMovements",
-    queryScope: "COLLECTION_GROUP",
+    collectionGroup: 'orderItems',
+    queryScope: 'COLLECTION_GROUP',
+    fields: [{ fieldPath: 'orderId', order: 'ASCENDING' }],
+  },
+  {
+    collectionGroup: 'orderStatusHistory',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "referenceId", order: "ASCENDING" },
-      { fieldPath: "referenceType", order: "ASCENDING" },
+      { fieldPath: 'orderId', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "orderItems",
-    queryScope: "COLLECTION_GROUP",
+    collectionGroup: 'addresses',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "orderId", order: "ASCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'isDefault', order: 'DESCENDING' },
     ],
   },
   {
-    collectionGroup: "orderStatusHistory",
-    queryScope: "COLLECTION_GROUP",
+    collectionGroup: 'wishlists',
+    queryScope: 'COLLECTION_GROUP',
     fields: [
-      { fieldPath: "orderId", order: "ASCENDING" },
-      { fieldPath: "createdAt", order: "DESCENDING" },
-    ],
-  },
-  {
-    collectionGroup: "addresses",
-    queryScope: "COLLECTION_GROUP",
-    fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "isDefault", order: "DESCENDING" },
-    ],
-  },
-  {
-    collectionGroup: "wishlists",
-    queryScope: "COLLECTION_GROUP",
-    fields: [
-      { fieldPath: "userId", order: "ASCENDING" },
-      { fieldPath: "addedAt", order: "DESCENDING" },
+      { fieldPath: 'userId', order: 'ASCENDING' },
+      { fieldPath: 'addedAt', order: 'DESCENDING' },
     ],
   },
 ];
@@ -189,7 +201,7 @@ export function generateFirebaseCLICommands(): string[] {
         if (f.arrayConfig) str += ` ${f.arrayConfig}`;
         return str;
       })
-      .join(", ");
+      .join(', ');
     return `firebase firestore:indexes create ${idx.collectionGroup} --fields="${fields}"`;
   });
 }
@@ -199,7 +211,7 @@ export function getIndexDefinitions(): string {
   return `# Firestore Indexes Deployment Commands
 # Run these commands after deploying firestore.rules
 
-${commands.join("\n")}
+${commands.join('\n')}
 
 # Or deploy all at once:
 # firebase deploy --only firestore:indexes

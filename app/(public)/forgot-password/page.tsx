@@ -1,14 +1,14 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import Link from "next/link";
-import { useAuth } from "@/hooks/useAuth";
-import { Mail, Loader2, CheckCircle, AlertCircle } from "lucide-react";
+import { useState } from 'react';
+import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
+import { Mail, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
   const { resetPassword, error: authError, loading: authLoading } = useAuth();
-  
-  const [email, setEmail] = useState("");
+
+  const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
     setError(null);
 
     if (!email) {
-      setError("Please enter your email address");
+      setError('Please enter your email address');
       return;
     }
 
@@ -28,41 +28,42 @@ export default function ForgotPasswordPage() {
       await resetPassword(email);
       setSuccess(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to send reset link. Please try again.");
+      setError(err instanceof Error ? err.message : 'Failed to send reset link. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+    <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block mb-6">
-            <span className="text-2xl font-bold text-primary">Duggu Arts</span>
+        <div className="mb-8 text-center">
+          <Link href="/" className="mb-6 inline-block">
+            <span className="text-primary text-2xl font-bold">Duggu Arts</span>
           </Link>
-          <h1 className="text-3xl font-bold text-foreground">Forgot password?</h1>
+          <h1 className="text-foreground font-serif text-3xl font-semibold">Forgot password?</h1>
           <p className="text-muted-foreground mt-2">
             Enter your email and we&apos;ll send you a link to reset your password
           </p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
+        <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
           {success && (
-            <div className="mb-6 p-4 bg-green-50 border border-green-200 text-green-800 rounded-lg flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
+            <div className="mb-6 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">
+              <CheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />
               <div>
                 <p className="font-medium">Check your email</p>
                 <p className="text-sm text-green-700">
-                  If an account exists for {email}, you&apos;ll receive a password reset link shortly.
+                  If an account exists for {email}, you&apos;ll receive a password reset link
+                  shortly.
                 </p>
               </div>
             </div>
           )}
 
           {(error || authError) && !success && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg text-sm flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm">
+              <AlertCircle className="h-4 w-4 flex-shrink-0" />
               {error || authError}
             </div>
           )}
@@ -70,17 +71,17 @@ export default function ForgotPasswordPage() {
           {!success && (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-foreground mb-1">
+                <label htmlFor="email" className="text-foreground mb-1 block text-sm font-medium">
                   Email address
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                  <Mail className="text-muted-foreground absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
                   <input
                     id="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                    className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
                     placeholder="you@example.com"
                     required
                     disabled={isLoading || authLoading}
@@ -92,22 +93,22 @@ export default function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={isLoading || authLoading}
-                className="w-full py-2.5 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring w-full rounded-lg py-2.5 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isLoading || authLoading ? (
                   <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Sending...
                   </span>
                 ) : (
-                  "Send reset link"
+                  'Send reset link'
                 )}
               </button>
             </form>
           )}
 
           <div className="mt-6 text-center">
-            <Link href="/login" className="text-primary hover:underline font-medium">
+            <Link href="/login" className="text-primary font-medium hover:underline">
               ← Back to sign in
             </Link>
           </div>
@@ -115,8 +116,4 @@ export default function ForgotPasswordPage() {
       </div>
     </div>
   );
-}
-
-function handleSubmit(e: React.FormEvent) {
-  e.preventDefault();
 }

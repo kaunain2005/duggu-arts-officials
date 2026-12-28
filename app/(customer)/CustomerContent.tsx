@@ -1,32 +1,45 @@
-"use client";
+'use client';
 // src/app/(customer)/CustomerContent.tsx
-import { ReactNode, useEffect } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import Link from "next/link";
+import { ReactNode, useEffect } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import Link from 'next/link';
 
 function buildUserAreaHTML(
-  user: ReturnType<typeof import("@/hooks/useAuth").useAuth>["user"],
-  profile: ReturnType<typeof import("@/hooks/useAuth").useAuth>["profile"]
+  user: ReturnType<typeof import('@/hooks/useAuth').useAuth>['user'],
+  profile: ReturnType<typeof import('@/hooks/useAuth').useAuth>['profile']
 ): string {
-  const displayName = profile?.displayName || user?.displayName || "User";
-  const email = profile?.email || user?.email || "";
+  const displayName = profile?.displayName || user?.displayName || 'User';
+  const email = profile?.email || user?.email || '';
   const photoURL = profile?.photoURL || user?.photoURL || null;
-  const initial = (displayName || email || "U")[0].toUpperCase();
+  const initial = (displayName || email || 'U')[0].toUpperCase();
 
   return `
     <div class="flex items-center gap-3 px-3 py-2">
-      ${photoURL
-        ? `<img src="${photoURL}" alt="" class="w-8 h-8 rounded-full" loading="lazy" />`
-        : `<div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-            <span class="text-primary font-medium">${initial}</span>
-          </div>`
-      }
+      <div class="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10">
+        ${photoURL ? `<img data-profile-avatar src="${photoURL}" alt="" class="h-full w-full rounded-full object-cover" loading="lazy" referrerpolicy="no-referrer" />` : ''}
+        <span data-profile-avatar-fallback class="text-primary font-medium ${photoURL ? 'hidden' : ''}">${initial}</span>
+      </div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium text-foreground truncate">${displayName}</p>
         <p class="text-xs text-muted-foreground truncate">${email}</p>
       </div>
     </div>
   `;
+}
+
+function attachAvatarFallback(container: HTMLElement | null) {
+  const image = container?.querySelector<HTMLImageElement>('[data-profile-avatar]');
+  const fallback = container?.querySelector<HTMLElement>('[data-profile-avatar-fallback]');
+  if (!image || !fallback) return;
+
+  image.addEventListener(
+    'error',
+    () => {
+      image.remove();
+      fallback.classList.remove('hidden');
+    },
+    { once: true }
+  );
 }
 
 function buildSkeletonHTML(): string {
@@ -50,32 +63,33 @@ export function CustomerContent({
 
   // Update the auth-dependent user area in the desktop sidebar
   useEffect(() => {
-    const userArea = document.getElementById("auth-user-area");
-    const logoutBtn = document.getElementById("auth-logout-btn");
+    const userArea = document.getElementById('auth-user-area');
+    const logoutBtn = document.getElementById('auth-logout-btn');
 
     if (!userArea || !logoutBtn) return;
 
     if (loading) {
       userArea.innerHTML = buildSkeletonHTML();
-      logoutBtn.classList.add("hidden");
+      logoutBtn.classList.add('hidden');
       return;
     }
 
     if (!user) {
       userArea.innerHTML = buildSkeletonHTML();
-      logoutBtn.classList.add("hidden");
+      logoutBtn.classList.add('hidden');
       return;
     }
 
     // User is authenticated - render profile with Firebase Auth fallback
     userArea.innerHTML = buildUserAreaHTML(user, profile);
-    logoutBtn.classList.remove("hidden");
+    attachAvatarFallback(userArea);
+    logoutBtn.classList.remove('hidden');
   }, [loading, user, profile]);
 
   // Update the mobile auth user area
   useEffect(() => {
-    const mobileUserArea = document.getElementById("mobile-auth-user-area");
-    const mobileLogoutBtn = document.getElementById("mobile-auth-logout-btn");
+    const mobileUserArea = document.getElementById('mobile-auth-user-area');
+    const mobileLogoutBtn = document.getElementById('mobile-auth-logout-btn');
 
     if (!mobileUserArea || !mobileLogoutBtn) return;
 
@@ -87,7 +101,7 @@ export function CustomerContent({
           <div class="animate-pulse h-3 w-32 bg-muted rounded mt-1" />
         </div>
       `;
-      mobileLogoutBtn.classList.add("hidden");
+      mobileLogoutBtn.classList.add('hidden');
       return;
     }
 
@@ -99,37 +113,36 @@ export function CustomerContent({
           <div class="animate-pulse h-3 w-32 bg-muted rounded mt-1" />
         </div>
       `;
-      mobileLogoutBtn.classList.add("hidden");
+      mobileLogoutBtn.classList.add('hidden');
       return;
     }
 
     // User is authenticated - render profile with Firebase Auth fallback
-    const displayName = profile?.displayName || user?.displayName || "User";
-    const email = profile?.email || user?.email || "";
+    const displayName = profile?.displayName || user?.displayName || 'User';
+    const email = profile?.email || user?.email || '';
     const photoURL = profile?.photoURL || user?.photoURL || null;
-    const initial = (displayName || email || "U")[0].toUpperCase();
+    const initial = (displayName || email || 'U')[0].toUpperCase();
 
     mobileUserArea.innerHTML = `
       <div class="flex items-center gap-3 px-3 py-2">
-        ${photoURL
-          ? `<img src="${photoURL}" alt="" class="w-8 h-8 rounded-full" loading="lazy" />`
-          : `<div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-              <span class="text-primary font-medium">${initial}</span>
-            </div>`
-        }
+        <div class="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10">
+          ${photoURL ? `<img data-profile-avatar src="${photoURL}" alt="" class="h-full w-full rounded-full object-cover" loading="lazy" referrerpolicy="no-referrer" />` : ''}
+          <span data-profile-avatar-fallback class="text-primary font-medium ${photoURL ? 'hidden' : ''}">${initial}</span>
+        </div>
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-foreground truncate">${profile?.displayName || user?.displayName || "User"}</p>
+          <p class="text-sm font-medium text-foreground truncate">${profile?.displayName || user?.displayName || 'User'}</p>
           <p class="text-xs text-muted-foreground truncate">${user?.email}</p>
         </div>
       </div>
     `;
-    mobileLogoutBtn.classList.remove("hidden");
+    attachAvatarFallback(mobileUserArea);
+    mobileLogoutBtn.classList.remove('hidden');
   }, [loading, user, profile, mobileMenuOpen]);
 
   // Attach logout handlers
   useEffect(() => {
-    const logoutBtn = document.getElementById("auth-logout-btn");
-    const mobileLogoutBtn = document.getElementById("mobile-auth-logout-btn");
+    const logoutBtn = document.getElementById('auth-logout-btn');
+    const mobileLogoutBtn = document.getElementById('mobile-auth-logout-btn');
 
     if (logoutBtn) {
       logoutBtn.onclick = logout;
@@ -142,9 +155,16 @@ export function CustomerContent({
   // Render the content area based on auth state
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]" role="status" aria-label="Loading account">
+      <div
+        className="flex min-h-[400px] items-center justify-center"
+        role="status"
+        aria-label="Loading account"
+      >
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+          <div
+            className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
+            aria-hidden="true"
+          />
           <span className="text-muted-foreground">Loading your account...</span>
         </div>
       </div>
@@ -153,13 +173,15 @@ export function CustomerContent({
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center p-8 max-w-md mx-auto">
-          <h1 className="text-2xl font-bold text-foreground mb-4">Please sign in</h1>
-          <p className="text-muted-foreground mb-6">Access your account dashboard, orders, and settings.</p>
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="mx-auto max-w-md p-8 text-center">
+          <h1 className="text-foreground mb-4 text-2xl font-bold">Please sign in</h1>
+          <p className="text-muted-foreground mb-6">
+            Access your account dashboard, orders, and settings.
+          </p>
           <Link
             href="/login?redirect=/account"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 transition-colors"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring inline-flex items-center gap-2 rounded-lg px-6 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
           >
             Sign in to your account
           </Link>

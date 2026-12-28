@@ -1,12 +1,18 @@
 import 'server-only';
 
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { requireAdmin } from '@/lib/firebase/auth';
 import AdminProductEditClient from './AdminProductEditClient';
 
 export const instant = false;
 
-export default async function AdminProductEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminProductEditPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  await connection();
   try {
     await requireAdmin();
   } catch (error) {

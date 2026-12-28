@@ -1,12 +1,14 @@
 import 'server-only';
 
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { requireAdmin } from '@/lib/firebase/auth';
 import AdminProductCreateClient from './AdminProductCreateClient';
 
 export const instant = false;
 
 export default async function AdminProductCreatePage() {
+  await connection();
   try {
     await requireAdmin();
   } catch (error) {
