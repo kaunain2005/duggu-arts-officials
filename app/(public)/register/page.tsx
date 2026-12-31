@@ -93,7 +93,7 @@ export default function RegisterPage() {
                   type="text"
                   value={formData.displayName}
                   onChange={handleChange}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                   placeholder="John Doe"
                   required
                   disabled={isLoading || authLoading}
@@ -113,7 +113,7 @@ export default function RegisterPage() {
                   type="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                   placeholder="you@example.com"
                   required
                   disabled={isLoading || authLoading}
@@ -136,7 +136,7 @@ export default function RegisterPage() {
                   type="tel"
                   value={formData.phoneNumber}
                   onChange={handleChange}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                   placeholder="+91 XXXXX XXXXX"
                   disabled={isLoading || authLoading}
                 />
@@ -155,7 +155,7 @@ export default function RegisterPage() {
                   type={showPassword ? 'text' : 'password'}
                   value={formData.password}
                   onChange={handleChange}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-12 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-12 focus:outline-none focus:ring-2"
                   placeholder="••••••••"
                   required
                   disabled={isLoading || authLoading}
@@ -186,7 +186,7 @@ export default function RegisterPage() {
                   type={showPassword ? 'text' : 'password'}
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                   placeholder="••••••••"
                   required
                   disabled={isLoading || authLoading}

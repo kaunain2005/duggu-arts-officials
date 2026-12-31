@@ -126,7 +126,7 @@ export default function AdminOrdersClient() {
       {error && (
         <p
           role="alert"
-          className="border-primary/30 bg-secondary text-primary-foreground flex items-center gap-2 rounded-xl border p-4 text-sm"
+          className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-2 rounded-xl border p-4 text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           {error}

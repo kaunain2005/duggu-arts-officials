@@ -70,7 +70,7 @@ export default function ProductCatalogueClient() {
         </div>
       </header>
       {error && (
-        <p role="alert" className="bg-secondary text-primary-foreground rounded-xl p-4 text-sm">
+        <p role="alert" className="bg-destructive/10 text-destructive rounded-xl p-4 text-sm">
           {error}
         </p>
       )}

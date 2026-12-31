@@ -49,11 +49,11 @@ export default function ForgotPasswordPage() {
 
         <div className="auth-card bg-card border-border rounded-[28px] border p-6 sm:p-8">
           {success && (
-            <div className="mb-6 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">
+            <div className="border-accent-foreground/20 bg-accent text-accent-foreground mb-6 flex items-start gap-3 rounded-lg border p-4">
               <CheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />
               <div>
                 <p className="font-medium">Check your email</p>
-                <p className="text-sm text-green-700">
+                <p className="text-accent-foreground text-sm">
                   If an account exists for {email}, you&apos;ll receive a password reset link
                   shortly.
                 </p>
@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                    className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                     placeholder="you@example.com"
                     required
                     disabled={isLoading || authLoading}

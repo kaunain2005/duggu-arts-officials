@@ -99,7 +99,7 @@ function VerifyEmailContent() {
           </Link>
           {success || verified ? (
             <>
-              <CheckCircle className="mx-auto mb-4 h-12 w-12 text-green-500" />
+              <CheckCircle className="text-accent-foreground mx-auto mb-4 h-12 w-12" />
               <h1 className="text-foreground text-3xl font-bold">Email verified!</h1>
               <p className="text-muted-foreground mt-2">
                 Your email has been successfully verified

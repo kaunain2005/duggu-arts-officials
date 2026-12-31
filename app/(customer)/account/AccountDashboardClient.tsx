@@ -119,7 +119,7 @@ export default function AccountDashboardClient() {
               <h3 className="text-foreground mb-2 font-serif text-xl font-medium">No orders yet</h3>
               <p className="text-muted-foreground mb-4">Start shopping to see your orders here.</p>
               <Link
-                href="/shop"
+                href="/products"
                 className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-2 rounded-lg px-4 py-2 font-medium transition-colors"
               >
                 <Truck className="h-4 w-4" />

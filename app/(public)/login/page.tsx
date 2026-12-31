@@ -93,7 +93,7 @@ function LoginForm() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2"
                   placeholder="you@example.com"
                   required
                   disabled={isLoading || authLoading}
@@ -112,7 +112,7 @@ function LoginForm() {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-12 focus:border-transparent focus:outline-none focus:ring-2"
+                  className="border-input bg-background focus:ring-ring w-full rounded-lg border py-2.5 pl-10 pr-12 focus:outline-none focus:ring-2"
                   placeholder="••••••••"
                   required
                   disabled={isLoading || authLoading}

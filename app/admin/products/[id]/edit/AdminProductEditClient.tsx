@@ -160,7 +160,7 @@ export default function AdminProductEditClient({ productId }: { productId: strin
           <>
             <div
               role="alert"
-              className="border-primary/30 bg-secondary text-primary-foreground rounded-2xl border p-5"
+              className="border-destructive/20 bg-destructive/10 text-destructive rounded-2xl border p-5"
             >
               {error || 'Product not found.'}
             </div>
@@ -197,7 +197,7 @@ export default function AdminProductEditClient({ productId }: { productId: strin
         {error && (
           <div
             role="alert"
-            className="border-primary/30 bg-secondary text-primary-foreground flex items-start gap-2 rounded-2xl border p-4 text-sm"
+            className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-2 rounded-2xl border p-4 text-sm"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {error}

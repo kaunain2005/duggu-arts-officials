@@ -123,7 +123,7 @@ export default function CheckoutClient() {
           {error && (
             <p
               role="alert"
-              className="border-primary/30 bg-secondary text-primary-foreground rounded-xl border p-3 text-sm"
+              className="border-destructive/20 bg-destructive/10 text-destructive rounded-xl border p-3 text-sm"
             >
               {error}
             </p>

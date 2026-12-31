@@ -450,7 +450,7 @@ export default function AdminProductsClient() {
         {error && !loading && (
           <div
             role="alert"
-            className="border-primary/30 bg-secondary text-primary-foreground m-4 flex flex-col gap-3 rounded-2xl border p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+            className="border-destructive/20 bg-destructive/10 text-destructive m-4 flex flex-col gap-3 rounded-2xl border p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
           >
             <span className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -469,7 +469,7 @@ export default function AdminProductsClient() {
         {actionNotice && (
           <div
             role="status"
-            className={`m-4 rounded-2xl border p-4 text-sm ${actionNotice.includes('was deleted') ? 'border-accent-foreground/20 bg-accent text-accent-foreground' : 'border-primary/30 bg-secondary text-primary-foreground'}`}
+            className={`m-4 rounded-2xl border p-4 text-sm ${actionNotice.includes('was deleted') ? 'border-accent-foreground/20 bg-accent text-accent-foreground' : 'border-destructive/20 bg-destructive/10 text-destructive'}`}
           >
             {actionNotice}
           </div>
