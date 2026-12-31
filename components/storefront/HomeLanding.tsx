@@ -2,12 +2,12 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
-  ArrowDownRight,
   ArrowLeft,
   ArrowRight,
   Flower2,
+  Grid2X2,
   Gift,
   Heart,
   MoveUpRight,
@@ -38,34 +38,36 @@ function FlowerHead({
   palette: string;
 }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`}>
-      {Array.from({ length: 10 }, (_, index) => (
-        <ellipse
-          key={index}
-          cx="0"
-          cy="-35"
-          rx="13"
-          ry="34"
-          transform={`rotate(${index * 36})`}
-          fill={palette}
-          stroke="rgba(255,255,255,.45)"
-          strokeWidth="1.5"
-        />
-      ))}
-      {Array.from({ length: 7 }, (_, index) => (
-        <ellipse
-          key={`inner-${index}`}
-          cx="0"
-          cy="-18"
-          rx="9"
-          ry="22"
-          transform={`rotate(${index * (360 / 7) + 17})`}
-          fill="url(#innerPetal)"
-          opacity=".9"
-        />
-      ))}
-      <circle r="14" fill="url(#flowerHeart)" stroke="rgba(255,255,255,.6)" strokeWidth="2" />
-      <circle cx="-4" cy="-4" r="3" fill="rgba(255,255,255,.76)" />
+    <g transform={`translate(${x} ${y}) scale(${scale})`} filter="url(#flowerDepth)">
+      <g className="flower-head-sway" style={{ animationDelay: `-${(x % 3) * 0.7}s` }}>
+        {Array.from({ length: 10 }, (_, index) => (
+          <ellipse
+            key={index}
+            cx="0"
+            cy="-35"
+            rx="13"
+            ry="34"
+            transform={`rotate(${index * 36})`}
+            fill={palette}
+            stroke="rgba(255,255,255,.45)"
+            strokeWidth="1.5"
+          />
+        ))}
+        {Array.from({ length: 7 }, (_, index) => (
+          <ellipse
+            key={`inner-${index}`}
+            cx="0"
+            cy="-18"
+            rx="9"
+            ry="22"
+            transform={`rotate(${index * (360 / 7) + 17})`}
+            fill="url(#innerPetal)"
+            opacity=".9"
+          />
+        ))}
+        <circle r="14" fill="url(#flowerHeart)" stroke="rgba(255,255,255,.6)" strokeWidth="2" />
+        <circle cx="-4" cy="-4" r="3" fill="rgba(255,255,255,.76)" />
+      </g>
     </g>
   );
 }
@@ -104,6 +106,29 @@ function SculptedBouquet() {
             className="absolute inset-0 h-full w-full drop-shadow-[0_20px_14px_rgba(51,35,40,.16)]"
           >
             <defs>
+              <filter
+                id="flowerDepth"
+                x="-55%"
+                y="-55%"
+                width="210%"
+                height="210%"
+                colorInterpolationFilters="sRGB"
+              >
+                <feDropShadow
+                  dx="0"
+                  dy="4"
+                  stdDeviation="3.5"
+                  floodColor="#38272c"
+                  floodOpacity=".22"
+                />
+                <feDropShadow
+                  dx="-1"
+                  dy="-1"
+                  stdDeviation="1"
+                  floodColor="#ffffff"
+                  floodOpacity=".28"
+                />
+              </filter>
               <linearGradient id="petalRose" x1="0" y1="0" x2="1" y2="1">
                 <stop stopColor="var(--primary)" stopOpacity=".84" />
                 <stop offset=".52" stopColor="var(--primary)" />
@@ -187,6 +212,9 @@ function SculptedBouquet() {
           </div>
         </div>
       </div>
+      <span aria-hidden="true" className="bloom-petal bloom-petal-one" />
+      <span aria-hidden="true" className="bloom-petal bloom-petal-two" />
+      <span aria-hidden="true" className="bloom-petal bloom-petal-three" />
       <div className="float-note border-border bg-card text-primary absolute right-0 top-[16%] flex h-14 w-14 rotate-[11deg] items-center justify-center rounded-2xl border shadow-lg sm:right-[-1%]">
         <Heart className="h-6 w-6" aria-hidden="true" />
       </div>
@@ -201,7 +229,10 @@ function ProductCarousel() {
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [view, setView] = useState<'rail' | 'grid'>('rail');
   const carousel = useRef<HTMLDivElement>(null);
+  const edgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [edge, setEdge] = useState<'start' | 'end' | null>(null);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -225,12 +256,43 @@ function ProductCarousel() {
     return () => controller.abort();
   }, []);
 
+  useEffect(
+    () => () => {
+      if (edgeTimer.current) clearTimeout(edgeTimer.current);
+    },
+    []
+  );
+
   function scroll(direction: -1 | 1) {
     if (!carousel.current) return;
+    const atStart = carousel.current.scrollLeft <= 1;
+    const atEnd =
+      carousel.current.scrollLeft + carousel.current.clientWidth >=
+      carousel.current.scrollWidth - 1;
+    if ((direction < 0 && atStart) || (direction > 0 && atEnd)) {
+      stretchAtEdge(direction < 0 ? 'start' : 'end');
+      return;
+    }
     carousel.current.scrollBy({
       left: direction * Math.min(carousel.current.clientWidth * 0.85, 560),
       behavior: 'smooth',
     });
+  }
+
+  function stretchAtEdge(direction: 'start' | 'end') {
+    setEdge(null);
+    if (edgeTimer.current) clearTimeout(edgeTimer.current);
+    requestAnimationFrame(() => setEdge(direction));
+    edgeTimer.current = setTimeout(() => setEdge(null), 280);
+  }
+
+  function handleRailWheel(event: WheelEvent<HTMLDivElement>) {
+    const rail = event.currentTarget;
+    const atStart = rail.scrollLeft <= 1;
+    const atEnd = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1;
+    const direction = event.deltaX || event.deltaY;
+    if (direction < 0 && atStart) stretchAtEdge('start');
+    if (direction > 0 && atEnd) stretchAtEdge('end');
   }
 
   return (
@@ -250,29 +312,55 @@ function ProductCarousel() {
             Small batches, thoughtful details, and flowers made to stay.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/products"
-            className="text-primary mr-1 inline-flex h-10 items-center gap-1.5 text-xs font-bold sm:mr-3 sm:text-sm"
+            className="text-primary mr-1 inline-flex h-10 items-center gap-1.5 text-xs font-bold sm:mr-2 sm:text-sm"
           >
             See everything <MoveUpRight className="h-4 w-4" />
           </Link>
-          <button
-            type="button"
-            onClick={() => scroll(-1)}
-            aria-label="Scroll products left"
-            className="border-border bg-card text-foreground hover:border-primary/40 hover:text-primary flex h-10 w-10 items-center justify-center rounded-full border transition"
+          <div
+            role="group"
+            aria-label="Choose product layout"
+            className="border-border bg-card flex items-center gap-1 rounded-full border p-1"
           >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => scroll(1)}
-            aria-label="Scroll products right"
-            className="border-border bg-card text-foreground hover:border-primary/40 hover:text-primary flex h-10 w-10 items-center justify-center rounded-full border transition"
-          >
-            <ArrowRight className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              aria-pressed={view === 'rail'}
+              onClick={() => setView('rail')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${view === 'rail' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /> Scroll
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'grid'}
+              onClick={() => setView('grid')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${view === 'grid' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <Grid2X2 className="h-3.5 w-3.5" aria-hidden="true" /> Grid
+            </button>
+          </div>
+          {view === 'rail' && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => scroll(-1)}
+                aria-label="Scroll products left"
+                className="border-border bg-card text-foreground hover:border-primary/40 hover:text-primary flex h-9 w-9 items-center justify-center rounded-full border transition"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scroll(1)}
+                aria-label="Scroll products right"
+                className="border-border bg-card text-foreground hover:border-primary/40 hover:text-primary flex h-9 w-9 items-center justify-center rounded-full border transition"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
       {error && (
@@ -287,11 +375,14 @@ function ProductCarousel() {
         </p>
       )}
       {loading ? (
-        <div role="status" className="flex gap-4 overflow-hidden">
+        <div
+          role="status"
+          className={`gap-4 ${view === 'rail' ? 'flex overflow-hidden' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'}`}
+        >
           {[0, 1, 2, 3].map((item) => (
             <div
               key={item}
-              className="border-border bg-card min-w-[76%] animate-pulse rounded-[24px] border p-2 sm:min-w-[calc(50%-8px)] lg:min-w-[calc(25%-12px)]"
+              className={`border-border bg-card animate-pulse rounded-[24px] border p-2 ${view === 'rail' ? 'min-w-[76%] sm:min-w-[calc(50%-8px)] lg:min-w-[calc(25%-12px)]' : ''}`}
             >
               <div className="bg-muted aspect-[.92] rounded-[18px]" />
               <div className="p-3">
@@ -313,8 +404,10 @@ function ProductCarousel() {
       ) : (
         <div
           ref={carousel}
+          onWheel={view === 'rail' ? handleRailWheel : undefined}
           aria-label="Featured handmade flowers"
-          className="flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth pb-4 [scrollbar-width:thin]"
+          data-edge={view === 'rail' ? (edge ?? undefined) : undefined}
+          className={`gap-4 ${view === 'rail' ? 'product-rail flex snap-x snap-mandatory overflow-x-auto scroll-smooth pb-4 [scrollbar-width:thin]' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'}`}
         >
           {products.map((product) => {
             const variant = product.variants?.[0];
@@ -322,7 +415,7 @@ function ProductCarousel() {
             return (
               <article
                 key={product.id}
-                className="border-border bg-card group min-w-[78%] snap-start overflow-hidden rounded-[24px] border shadow-sm transition hover:-translate-y-1 hover:shadow-lg sm:min-w-[calc(50%-8px)] lg:min-w-[calc(25%-12px)]"
+                className={`border-border bg-card group overflow-hidden rounded-[24px] border shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg ${view === 'rail' ? 'min-w-[78%] snap-start sm:min-w-[calc(50%-8px)] lg:min-w-[calc(25%-12px)]' : 'min-w-0'}`}
               >
                 <Link href={`/products/${encodeURIComponent(product.slug)}`} className="block">
                   <div className="bg-secondary relative aspect-[.92] overflow-hidden">
@@ -331,7 +424,11 @@ function ProductCarousel() {
                         src={image.url}
                         alt={image.alt || product.name}
                         fill
-                        sizes="(max-width: 640px) 78vw, (max-width: 1024px) 48vw, 25vw"
+                        sizes={
+                          view === 'rail'
+                            ? '(max-width: 640px) 78vw, (max-width: 1024px) 48vw, 25vw'
+                            : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'
+                        }
                         unoptimized
                         className="object-cover transition duration-500 group-hover:scale-[1.04]"
                       />
@@ -430,15 +527,9 @@ export default function HomeLanding() {
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 href="/products"
-                className="bg-primary text-primary-foreground inline-flex min-h-12 items-center gap-2 rounded-full px-6 text-sm font-bold shadow-[0_9px_25px_-13px_var(--primary)] transition hover:-translate-y-0.5 hover:brightness-95"
+                className="bg-primary text-primary-foreground inline-flex min-h-12 items-center gap-2 rounded-full px-6 text-sm font-bold shadow-[0_9px_25px_-13px_var(--primary)] transition duration-300 hover:-translate-y-0.5 hover:brightness-95"
               >
-                Wander the collection <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="#the-collection"
-                className="text-foreground hover:text-primary inline-flex min-h-11 items-center gap-2 px-3 text-sm font-semibold transition"
-              >
-                A few favourites <ArrowDownRight className="h-4 w-4" />
+                Shop the collection <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
             <div className="text-muted-foreground mt-9 flex items-center gap-3 text-xs font-medium">

@@ -3,16 +3,23 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { ArrowUpRight, Flower2, Menu, Package, ShoppingBag, UserRound, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Flower2,
+  Menu,
+  MessageCircle,
+  Package,
+  ShoppingBag,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/contexts/CartContext';
 import { ThemeSwitcher } from '@/components/theme-switcher';
 
-const links = [
-  { href: '/products', label: 'Shop the flowers' },
-  { href: '/#our-story', label: 'Our story' },
-];
+const links = [{ href: '/products', label: 'Shop' }];
 
 export default function StorefrontHeader() {
   const pathname = usePathname();
@@ -21,6 +28,7 @@ export default function StorefrontHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [claimRole, setClaimRole] = useState<string | null>(null);
   const [failedAvatarURL, setFailedAvatarURL] = useState<string | null>(null);
+  const [showFloatingChat, setShowFloatingChat] = useState(false);
   const cartCount = items.reduce((count, item) => count + item.quantity, 0);
   const isAdmin =
     profile?.isAdmin === true ||
@@ -50,6 +58,23 @@ export default function StorefrontHeader() {
       active = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    try {
+      setShowFloatingChat(window.localStorage.getItem('duggu-chat-in-navbar') !== 'true');
+    } catch {
+      setShowFloatingChat(true);
+    }
+  }, []);
+
+  function dismissFloatingChat() {
+    try {
+      window.localStorage.setItem('duggu-chat-in-navbar', 'true');
+    } catch {
+      // The button still moves the icon for this visit when storage is unavailable.
+    }
+    setShowFloatingChat(false);
+  }
 
   return (
     <header className="border-border/80 bg-background/90 sticky top-0 z-40 border-b backdrop-blur-xl">
@@ -94,6 +119,15 @@ export default function StorefrontHeader() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <ThemeSwitcher />
+          <button
+            type="button"
+            disabled
+            aria-label="Chat support coming soon"
+            title="Chat support coming soon"
+            className="border-border bg-card/70 text-foreground inline-flex h-10 w-10 cursor-not-allowed items-center justify-center rounded-full border opacity-80"
+          >
+            <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
           <Link
             href="/cart"
             className="text-foreground hover:border-border hover:bg-card group relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent transition"
@@ -225,6 +259,30 @@ export default function StorefrontHeader() {
           </div>
         </nav>
       )}
+      {showFloatingChat &&
+        createPortal(
+          <div className="fixed bottom-5 right-4 z-50 flex items-start gap-1.5 md:hidden">
+            <button
+              type="button"
+              disabled
+              aria-label="Chat support coming soon"
+              title="Chat support coming soon"
+              className="bg-primary text-primary-foreground inline-flex h-12 w-12 cursor-not-allowed items-center justify-center rounded-full opacity-90 shadow-[0_8px_28px_-10px_var(--primary)]"
+            >
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={dismissFloatingChat}
+              aria-label="Move chat icon to the navigation bar"
+              title="Move to navigation bar"
+              className="border-border bg-card text-foreground hover:text-primary inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-sm transition-colors"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>,
+          document.body
+        )}
     </header>
   );
 }

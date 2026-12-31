@@ -6,8 +6,8 @@ export default function StorefrontFooter() {
     <footer className="border-border bg-card mt-auto border-t">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr] lg:px-8 lg:py-16">
         <div className="max-w-sm">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <span className="bg-primary text-primary-foreground flex h-10 w-10 items-center justify-center rounded-2xl">
+          <Link href="/" className="group inline-flex items-center gap-2.5">
+            <span className="bg-primary text-primary-foreground flex h-10 w-10 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-105">
               <Flower2 className="h-5 w-5" aria-hidden="true" />
             </span>
             <span className="text-foreground font-serif text-xl font-semibold">Duggu Arts</span>
@@ -26,13 +26,13 @@ export default function StorefrontFooter() {
             Explore
           </h2>
           <div className="text-foreground mt-4 flex flex-col items-start gap-3 text-sm font-medium">
-            <Link className="hover:text-primary" href="/products">
+            <Link className="hover:text-primary transition-colors duration-200" href="/products">
               Shop the collection
             </Link>
-            <Link className="hover:text-primary" href="/account">
+            <Link className="hover:text-primary transition-colors duration-200" href="/account">
               Your account
             </Link>
-            <Link className="hover:text-primary" href="/cart">
+            <Link className="hover:text-primary transition-colors duration-200" href="/cart">
               Shopping bag
             </Link>
           </div>
@@ -42,16 +42,19 @@ export default function StorefrontFooter() {
             A little help
           </h2>
           <div className="text-foreground mt-4 flex flex-col items-start gap-3 text-sm font-medium">
-            <Link className="hover:text-primary" href="/contact">
+            <Link className="hover:text-primary transition-colors duration-200" href="/contact">
               Contact & custom orders <ArrowUpRight className="ml-1 inline h-3.5 w-3.5" />
             </Link>
-            <Link className="hover:text-primary" href="/shipping-returns">
+            <Link
+              className="hover:text-primary transition-colors duration-200"
+              href="/shipping-returns"
+            >
               Shipping & returns
             </Link>
-            <Link className="hover:text-primary" href="/privacy">
+            <Link className="hover:text-primary transition-colors duration-200" href="/privacy">
               Privacy policy
             </Link>
-            <Link className="hover:text-primary" href="/terms">
+            <Link className="hover:text-primary transition-colors duration-200" href="/terms">
               Terms & conditions
             </Link>
           </div>
