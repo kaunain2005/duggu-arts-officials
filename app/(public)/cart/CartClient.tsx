@@ -1,26 +1,38 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
+import { ArrowLeft, ArrowRight, Flower2, Trash2 } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 
 export default function CartClient() {
   const { items, setQuantity, removeItem } = useCart();
   const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-10 sm:px-6">
-      <Link href="/products" className="text-primary text-sm font-semibold">
+    <main className="mx-auto w-full max-w-6xl space-y-7 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <Link href="/products" className="text-muted-foreground hover:text-primary text-sm font-semibold transition-colors">
         ← Continue shopping
       </Link>
-      <header>
-        <h1 className="text-foreground text-3xl font-semibold">Your cart</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+      <header className="border-border bg-card rounded-[28px] border px-6 py-7 shadow-sm sm:px-8">
+        <p className="text-primary text-xs font-bold uppercase tracking-[0.2em]">Your little collection</p>
+        <h1 className="text-foreground mt-2 font-serif text-3xl font-medium sm:text-4xl">Your cart</h1>
+        <p className="text-muted-foreground mt-2 max-w-xl text-sm leading-6">
           Prices and availability are checked again when you place the order.
         </p>
       </header>
       {items.length === 0 ? (
-        <p className="bg-muted text-muted-foreground rounded-2xl p-8 text-center">
-          Your cart is empty.
-        </p>
+        <div className="border-border bg-card rounded-[28px] border px-6 py-12 text-center shadow-sm sm:py-16">
+          <span className="bg-secondary text-primary mx-auto flex h-14 w-14 items-center justify-center rounded-2xl">
+            <Flower2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h2 className="text-foreground mt-5 font-serif text-2xl">Your cart is empty</h2>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-sm text-sm leading-6">
+            Find a handmade bloom or keepsake to make someone&apos;s day.
+          </p>
+          <Link href="/products" className="bg-primary text-primary-foreground mt-6 inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold transition hover:brightness-95">
+            Browse the flowers <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
       ) : (
         <>
           <div className="divide-border border-border bg-card divide-y rounded-2xl border">
