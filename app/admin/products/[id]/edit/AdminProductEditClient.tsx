@@ -181,7 +181,7 @@ export default function AdminProductEditClient({ productId }: { productId: strin
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to products
       </Link>
-      <header className="border-primary/15 from-primary/10 via-background rounded-[28px] border bg-gradient-to-br to-amber-50 p-6 shadow-sm sm:p-8">
+      <header className="border-primary/15 from-primary/10 via-background to-secondary rounded-[28px] border bg-gradient-to-br p-6 shadow-sm sm:p-8">
         <p className="text-primary mb-2 text-xs font-bold uppercase tracking-[0.22em]">
           Store management
         </p>

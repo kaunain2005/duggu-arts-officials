@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import { Suspense, useCallback, useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { Mail, Loader2, CheckCircle, AlertCircle, RotateCcw } from "lucide-react";
-import { initializeApp, getApps } from "firebase/app";
-import { getAuth, applyActionCode } from "firebase/auth";
+import { Suspense, useCallback, useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { Mail, Loader2, CheckCircle, AlertCircle, RotateCcw } from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, applyActionCode } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -22,9 +22,9 @@ const auth = getAuth(app);
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
-  const oobCode = searchParams.get("oobCode");
-  const link = searchParams.get("link");
-  
+  const oobCode = searchParams.get('oobCode');
+  const link = searchParams.get('link');
+
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -32,9 +32,10 @@ function VerifyEmailContent() {
   const [verified, setVerified] = useState(false);
 
   useEffect(() => {
-    const code = oobCode || (link ? new URLSearchParams(new URL(link).search).get("oobCode") : null);
+    const code =
+      oobCode || (link ? new URLSearchParams(new URL(link).search).get('oobCode') : null);
     if (!code) {
-      setError("Invalid or missing verification code");
+      setError('Invalid or missing verification code');
       setCodeValid(false);
     } else {
       setCodeValid(true);
@@ -42,7 +43,8 @@ function VerifyEmailContent() {
   }, [oobCode, link]);
 
   const handleVerify = useCallback(async () => {
-    const code = oobCode || (link ? new URLSearchParams(new URL(link).search).get("oobCode") : null);
+    const code =
+      oobCode || (link ? new URLSearchParams(new URL(link).search).get('oobCode') : null);
     if (!code) return;
 
     setIsLoading(true);
@@ -53,7 +55,11 @@ function VerifyEmailContent() {
       setSuccess(true);
       setVerified(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to verify email. The link may have expired or already been used.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to verify email. The link may have expired or already been used.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -67,15 +73,15 @@ function VerifyEmailContent() {
 
   if (!codeValid) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+      <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
         <div className="w-full max-w-md text-center">
-          <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
-            <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-foreground mb-2">Invalid verification link</h1>
+          <div className="auth-card bg-card border-border rounded-[28px] border p-6 shadow-sm">
+            <AlertCircle className="text-destructive mx-auto mb-4 h-12 w-12" />
+            <h1 className="text-foreground mb-2 text-2xl font-bold">Invalid verification link</h1>
             <p className="text-muted-foreground mb-6">
               This email verification link is invalid or has expired.
             </p>
-            <Link href="/login" className="text-primary hover:underline font-medium">
+            <Link href="/login" className="text-primary font-medium hover:underline">
               Sign in
             </Link>
           </div>
@@ -85,47 +91,52 @@ function VerifyEmailContent() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+    <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-block mb-6">
-            <span className="text-2xl font-bold text-primary">Duggu Arts</span>
+        <div className="mb-8 text-center">
+          <Link href="/" className="mb-6 inline-block">
+            <span className="text-primary text-2xl font-bold">Duggu Arts</span>
           </Link>
           {success || verified ? (
             <>
-              <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-4" />
-              <h1 className="text-3xl font-bold text-foreground">Email verified!</h1>
-              <p className="text-muted-foreground mt-2">Your email has been successfully verified</p>
+              <CheckCircle className="mx-auto mb-4 h-12 w-12 text-green-500" />
+              <h1 className="text-foreground text-3xl font-bold">Email verified!</h1>
+              <p className="text-muted-foreground mt-2">
+                Your email has been successfully verified
+              </p>
             </>
           ) : isLoading ? (
             <>
-              <Loader2 className="w-12 h-12 text-primary mx-auto mb-4 animate-spin" />
-              <h1 className="text-3xl font-bold text-foreground">Verifying your email</h1>
+              <Loader2 className="text-primary mx-auto mb-4 h-12 w-12 animate-spin" />
+              <h1 className="text-foreground text-3xl font-bold">Verifying your email</h1>
               <p className="text-muted-foreground mt-2">Please wait...</p>
             </>
           ) : (
             <>
-              <Mail className="w-12 h-12 text-destructive mx-auto mb-4" />
-              <h1 className="text-3xl font-bold text-foreground">Verification failed</h1>
+              <Mail className="text-destructive mx-auto mb-4 h-12 w-12" />
+              <h1 className="text-foreground text-3xl font-bold">Verification failed</h1>
               <p className="text-muted-foreground mt-2">Unable to verify your email</p>
             </>
           )}
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
-          {(error && !success && !verified) && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg text-sm flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+        <div className="auth-card bg-card border-border rounded-[28px] border p-6 shadow-sm">
+          {error && !success && !verified && (
+            <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm">
+              <AlertCircle className="h-4 w-4 flex-shrink-0" />
               {error}
             </div>
           )}
 
           {(success || verified) && (
             <div className="text-center">
-              <p className="text-sm text-muted-foreground mb-4">
+              <p className="text-muted-foreground mb-4 text-sm">
                 Your email has been successfully verified. You can now sign in to your account.
               </p>
-              <Link href="/login?verified=true" className="inline-flex items-center justify-center gap-2 w-full py-2.5 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 transition-colors">
+              <Link
+                href="/login?verified=true"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring inline-flex w-full items-center justify-center gap-2 rounded-lg py-2.5 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
+              >
                 Sign in
               </Link>
             </div>
@@ -133,17 +144,20 @@ function VerifyEmailContent() {
 
           {!success && !verified && !isLoading && (
             <div className="space-y-4">
-              <p className="text-center text-muted-foreground">
+              <p className="text-muted-foreground text-center">
                 The verification link appears to be invalid or expired.
               </p>
               <button
                 onClick={handleVerify}
-                className="w-full py-2.5 border border-input bg-background rounded-lg font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 transition-colors flex items-center justify-center gap-2"
+                className="border-input bg-background hover:bg-muted focus:ring-ring flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="h-4 w-4" />
                 Try again
               </button>
-              <Link href="/login" className="block text-center text-primary hover:underline font-medium mt-4">
+              <Link
+                href="/login"
+                className="text-primary mt-4 block text-center font-medium hover:underline"
+              >
                 Back to sign in
               </Link>
             </div>
@@ -158,8 +172,11 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
-          <Loader2 className="w-10 h-10 animate-spin text-primary" aria-label="Loading verification" />
+        <div className="bg-background flex min-h-screen items-center justify-center px-4 py-12">
+          <Loader2
+            className="text-primary h-10 w-10 animate-spin"
+            aria-label="Loading verification"
+          />
         </div>
       }
     >

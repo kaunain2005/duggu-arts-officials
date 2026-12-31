@@ -267,6 +267,54 @@ select {
   }
 }
 
+.auth-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.auth-surface::before {
+  position: absolute;
+  inset: 6% auto auto 50%;
+  z-index: -1;
+  width: min(38rem, 92vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+      circle at 32% 34%,
+      color-mix(in srgb, var(--brand-rose-soft) 75%, transparent),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 70% 68%,
+      color-mix(in srgb, var(--accent) 80%, transparent),
+      transparent 48%
+    );
+  content: '';
+  filter: blur(16px);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.auth-card {
+  box-shadow:
+    0 24px 60px -42px color-mix(in srgb, var(--foreground) 36%, transparent),
+    0 2px 8px -5px color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+
+.info-content > section {
+  padding: 1.25rem 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 0.5rem);
+  background: var(--card);
+}
+
+@media (min-width: 640px) {
+  .info-content > section {
+    padding: 1.5rem 1.75rem;
+  }
+}
+
 .product-rail {
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;

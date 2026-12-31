@@ -56,12 +56,12 @@ export default function AccountDashboardClient() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 sm:space-y-8">
       {/* Welcome Section */}
-      <div className="from-primary/10 to-secondary border-primary/20 rounded-2xl border bg-gradient-to-r p-6 md:p-8">
+      <div className="border-primary/20 from-primary/10 to-secondary relative isolate overflow-hidden rounded-[28px] border bg-gradient-to-br p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-foreground text-2xl text-3xl font-semibold md:font-serif">
+            <h1 className="text-foreground font-serif text-3xl font-medium tracking-tight sm:text-4xl">
               Welcome back, {profile?.displayName || user?.displayName || 'User'}!
             </h1>
             <p className="text-muted-foreground mt-1">
@@ -71,13 +71,13 @@ export default function AccountDashboardClient() {
           <div className="flex gap-3">
             <Link
               href="/account/orders"
-              className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg px-4 py-2 font-medium transition-colors"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold transition-colors"
             >
               View Orders
             </Link>
             <Link
               href="/products"
-              className="border-input bg-background hover:bg-muted rounded-lg border px-4 py-2 font-medium transition-colors"
+              className="border-border bg-card hover:bg-muted inline-flex min-h-11 items-center justify-center rounded-full border px-5 text-sm font-semibold transition-colors"
             >
               Continue Shopping
             </Link>
@@ -89,7 +89,7 @@ export default function AccountDashboardClient() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {stats.map((stat) => (
           <Link key={stat.name} href={stat.href} className="block">
-            <div className="bg-card border-border hover:border-primary/50 rounded-xl border p-5 transition-all hover:shadow-md">
+            <div className="bg-card border-border hover:border-primary/40 rounded-[22px] border p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-muted-foreground text-sm">{stat.name}</p>
@@ -107,16 +107,16 @@ export default function AccountDashboardClient() {
       {/* Recent Orders Section */}
       <div>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-foreground text-xl font-semibold">Recent Orders</h2>
+          <h2 className="text-foreground font-serif text-2xl font-medium">Recent orders</h2>
           <Link href="/account/orders" className="text-primary text-sm hover:underline">
             View all orders
           </Link>
         </div>
-        <div className="bg-card border-border overflow-hidden rounded-xl border">
+        <div className="bg-card border-border overflow-hidden rounded-[24px] border shadow-sm">
           {recentOrders.length === 0 ? (
             <div className="p-8 text-center">
               <Package className="text-muted-foreground/50 mx-auto mb-4 h-12 w-12" />
-              <h3 className="text-foreground mb-2 text-lg font-medium">No orders yet</h3>
+              <h3 className="text-foreground mb-2 font-serif text-xl font-medium">No orders yet</h3>
               <p className="text-muted-foreground mb-4">Start shopping to see your orders here.</p>
               <Link
                 href="/shop"
@@ -149,11 +149,11 @@ export default function AccountDashboardClient() {
                         <span
                           className={cn(
                             'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium',
-                            order.status === 'delivered' && 'bg-green-100 text-green-700',
-                            order.status === 'shipped' && 'bg-blue-100 text-blue-700',
-                            order.status === 'confirmed' && 'bg-yellow-100 text-yellow-700',
-                            order.status === 'pending' && 'bg-gray-100 text-gray-700',
-                            order.status === 'cancelled' && 'bg-red-100 text-red-700'
+                            order.status === 'delivered' && 'bg-accent text-accent-foreground',
+                            order.status === 'shipped' && 'bg-primary/10 text-primary',
+                            order.status === 'confirmed' && 'bg-brand-honey/10 text-foreground',
+                            order.status === 'pending' && 'bg-muted text-muted-foreground',
+                            order.status === 'cancelled' && 'bg-destructive/10 text-destructive'
                           )}
                         >
                           {order.status === 'delivered' && <CheckCircle className="h-3 w-3" />}
@@ -188,7 +188,7 @@ export default function AccountDashboardClient() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Link
           href="/account/profile"
-          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+          className="bg-card border-border hover:border-primary/40 group rounded-[22px] border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
         >
           <div className={cn('rounded-lg p-3', 'bg-primary/10')}>
             <User className={cn('text-primary', 'h-6 w-6')} />
@@ -200,7 +200,7 @@ export default function AccountDashboardClient() {
         </Link>
         <Link
           href="/account/addresses"
-          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+          className="bg-card border-border hover:border-primary/40 group rounded-[22px] border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
         >
           <div className={cn('rounded-lg p-3', 'bg-accent')}>
             <MapPin className={cn('text-accent-foreground', 'h-6 w-6')} />
@@ -212,7 +212,7 @@ export default function AccountDashboardClient() {
         </Link>
         <Link
           href="/account/wishlist"
-          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+          className="bg-card border-border hover:border-primary/40 group rounded-[22px] border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
         >
           <div className={cn('rounded-lg p-3', 'bg-secondary')}>
             <Heart className={cn('text-primary', 'h-6 w-6')} />
@@ -224,7 +224,7 @@ export default function AccountDashboardClient() {
         </Link>
         <Link
           href="/account/orders"
-          className="bg-card border-border hover:border-primary/50 group rounded-xl border p-5 transition-all hover:shadow-md"
+          className="bg-card border-border hover:border-primary/40 group rounded-[22px] border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
         >
           <div className={cn('rounded-lg p-3', 'bg-brand-sage/10')}>
             <Package className={cn('text-brand-sage', 'h-6 w-6')} />

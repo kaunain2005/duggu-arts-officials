@@ -58,7 +58,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
+    <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="mb-6 inline-block">
@@ -70,7 +70,7 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
+        <div className="auth-card bg-card border-border rounded-[28px] border p-6 sm:p-8">
           {(error || authError) && (
             <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 rounded-lg border p-3 text-sm">
               {error || authError}

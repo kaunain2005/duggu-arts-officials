@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
+    <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="mb-6 inline-block">
@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
 
-        <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
+        <div className="auth-card bg-card border-border rounded-[28px] border p-6 sm:p-8">
           {success && (
             <div className="mb-6 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">
               <CheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />

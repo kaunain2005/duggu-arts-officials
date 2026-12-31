@@ -44,7 +44,10 @@ export default function ProductCatalogueClient() {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-16">
       <header className="border-border bg-card relative isolate overflow-hidden rounded-[30px] border px-6 py-8 shadow-sm sm:px-9 sm:py-10">
-        <div aria-hidden="true" className="bg-primary/10 absolute -right-12 -top-16 -z-10 h-64 w-64 rounded-full blur-3xl" />
+        <div
+          aria-hidden="true"
+          className="bg-primary/10 absolute -right-12 -top-16 -z-10 h-64 w-64 rounded-full blur-3xl"
+        />
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-primary inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em]">
@@ -111,7 +114,9 @@ export default function ProductCatalogueClient() {
                     </span>
                   </div>
                   <div className="p-4 sm:p-5">
-                    <h2 className="text-foreground font-serif text-lg font-semibold">{product.name}</h2>
+                    <h2 className="text-foreground font-serif text-lg font-semibold">
+                      {product.name}
+                    </h2>
                     <p className="text-muted-foreground mt-1.5 line-clamp-2 min-h-10 text-sm leading-5">
                       {product.description}
                     </p>

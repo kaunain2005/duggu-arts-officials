@@ -73,7 +73,7 @@ function getAvailableStock(variants: ProductVariant[]): number {
 }
 
 function statusClass(status: Product['status']): string {
-  if (status === 'published') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  if (status === 'published') return 'border-accent-foreground/20 bg-accent text-accent-foreground';
   if (status === 'archived') return 'border-border bg-muted text-muted-foreground';
   return 'border-brand-honey/30 bg-brand-honey/10 text-foreground';
 }
@@ -321,7 +321,7 @@ export default function AdminProductsClient() {
         Admin dashboard
       </Link>
 
-      <section className="border-primary/15 from-primary/10 via-background overflow-hidden rounded-[28px] border bg-gradient-to-br to-amber-50 p-6 shadow-sm sm:p-8">
+      <section className="border-primary/15 from-primary/10 via-background to-secondary overflow-hidden rounded-[28px] border bg-gradient-to-br p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-primary mb-2 text-xs font-bold uppercase tracking-[0.22em]">
@@ -357,7 +357,7 @@ export default function AdminProductsClient() {
           <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
             Published
           </p>
-          <p className="mt-1 text-2xl font-semibold text-emerald-700">
+          <p className="text-accent-foreground mt-1 text-2xl font-semibold">
             {loading ? '—' : publishedCount}
           </p>
         </div>
@@ -469,7 +469,7 @@ export default function AdminProductsClient() {
         {actionNotice && (
           <div
             role="status"
-            className={`m-4 rounded-2xl border p-4 text-sm ${actionNotice.includes('was deleted') ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-primary/30 bg-secondary text-primary-foreground'}`}
+            className={`m-4 rounded-2xl border p-4 text-sm ${actionNotice.includes('was deleted') ? 'border-accent-foreground/20 bg-accent text-accent-foreground' : 'border-primary/30 bg-secondary text-primary-foreground'}`}
           >
             {actionNotice}
           </div>

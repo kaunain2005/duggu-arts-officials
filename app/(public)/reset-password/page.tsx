@@ -76,9 +76,9 @@ function ResetPasswordContent() {
 
   if (!codeValid && !success) {
     return (
-      <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
+      <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
         <div className="w-full max-w-md text-center">
-          <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
+          <div className="auth-card bg-card border-border rounded-[28px] border p-6 sm:p-8">
             <AlertCircle className="text-destructive mx-auto mb-4 h-12 w-12" />
             <h1 className="text-foreground mb-2 text-2xl font-bold">Invalid reset link</h1>
             <p className="text-muted-foreground mb-6">
@@ -94,7 +94,7 @@ function ResetPasswordContent() {
   }
 
   return (
-    <div className="bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
+    <div className="auth-surface bg-background flex min-h-[60vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="mb-6 inline-block">
@@ -119,7 +119,7 @@ function ResetPasswordContent() {
           )}
         </div>
 
-        <div className="bg-card border-border bg-card rounded-3xl border p-6 shadow-[var(--shadow-md)] sm:p-8">
+        <div className="auth-card bg-card border-border rounded-[28px] border p-6 sm:p-8">
           {error && !success && (
             <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm">
               <AlertCircle className="h-4 w-4 flex-shrink-0" />

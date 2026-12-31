@@ -184,7 +184,7 @@ export default function AdminCategoriesClient() {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to products
       </Link>
-      <header className="border-primary/15 from-primary/10 via-background rounded-[28px] border bg-gradient-to-br to-amber-50 p-6 shadow-sm sm:p-8">
+      <header className="border-primary/15 from-primary/10 via-background to-secondary rounded-[28px] border bg-gradient-to-br p-6 shadow-sm sm:p-8">
         <p className="text-primary mb-2 text-xs font-bold uppercase tracking-[0.22em]">
           Store management
         </p>
@@ -246,7 +246,7 @@ export default function AdminCategoriesClient() {
           {notice && (
             <p
               role="status"
-              className="m-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              className="border-accent-foreground/20 bg-accent text-accent-foreground m-4 rounded-xl border px-4 py-3 text-sm"
             >
               {notice}
             </p>
@@ -274,7 +274,7 @@ export default function AdminCategoriesClient() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-foreground font-semibold">{category.name}</h3>
                       <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${category.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'}`}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${category.isActive ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'}`}
                       >
                         {category.isActive ? 'Active' : 'Inactive'}
                       </span>

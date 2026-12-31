@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Flower2, Heart, ShoppingBag, Sparkles } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 
 interface PublicProduct {
@@ -81,16 +81,16 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
   const soldOut = product.type === 'tracked_inventory' && (variant?.availableStock ?? 0) < 1;
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Link
         href="/products"
-        className="text-primary inline-flex items-center gap-2 text-sm font-semibold"
+        className="text-muted-foreground hover:text-primary inline-flex items-center gap-2 text-sm font-semibold transition-colors"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         All products
       </Link>
-      <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
-        <div className="bg-secondary relative aspect-square overflow-hidden rounded-[28px]">
+      <div className="grid gap-6 lg:grid-cols-[1.08fr_.92fr] lg:items-start lg:gap-10">
+        <div className="border-border bg-secondary relative aspect-square overflow-hidden rounded-[30px] border shadow-sm">
           {image?.url && (
             <Image
               src={image.url}
@@ -101,13 +101,21 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
               className="object-cover"
             />
           )}
+          {!image?.url && (
+            <div className="text-primary/40 flex h-full items-center justify-center">
+              <Flower2 className="h-24 w-24" strokeWidth={1} aria-hidden="true" />
+            </div>
+          )}
+          <span className="border-border bg-background/90 text-foreground absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold shadow-sm backdrop-blur">
+            <Sparkles className="text-primary h-3.5 w-3.5" aria-hidden="true" /> Made by hand
+          </span>
         </div>
-        <section className="space-y-5">
+        <section className="border-border bg-card space-y-5 rounded-[30px] border p-5 shadow-sm sm:p-7 lg:sticky lg:top-28 lg:p-8">
           <div>
             <p className="text-primary text-xs font-bold uppercase tracking-[0.2em]">
               Handmade by Duggu Arts
             </p>
-            <h1 className="text-foreground mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h1 className="text-foreground mt-2 font-serif text-3xl font-medium tracking-tight sm:text-4xl">
               {product.name}
             </h1>
             <p className="text-muted-foreground mt-3 text-base leading-7">
@@ -115,6 +123,14 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
             </p>
           </div>
           <p className="text-foreground text-2xl font-semibold">₹{(price / 100).toFixed(2)}</p>
+          <span className="bg-accent text-accent-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold">
+            <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+            {soldOut
+              ? 'Currently unavailable'
+              : product.type === 'made_to_order'
+                ? 'Made to order'
+                : 'Ready to send'}
+          </span>
           {product.variants.length > 0 ? (
             <label className="block">
               <span className="text-foreground mb-1.5 block text-sm font-semibold">
@@ -126,7 +142,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
                   setVariantId(event.target.value);
                   setAdded(false);
                 }}
-                className="border-border bg-card focus:border-ring focus:ring-ring/20 h-12 w-full rounded-xl border px-3 text-sm outline-none focus:ring-2"
+                className="border-input bg-background h-12 w-full rounded-xl border px-3 text-sm transition-colors"
               >
                 {product.variants.map((option) => (
                   <option key={option.id} value={option.id}>
@@ -165,7 +181,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
               });
               setAdded(true);
             }}
-            className="bg-primary text-primary-foreground inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+            className="bg-primary text-primary-foreground inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             {soldOut ? 'Out of stock' : added ? 'Added to cart' : 'Add to cart'}

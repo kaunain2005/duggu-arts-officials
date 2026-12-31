@@ -3,6 +3,7 @@
 import { ReactNode, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import Link from 'next/link';
+import { LayoutDashboard } from 'lucide-react';
 
 function buildUserAreaHTML(
   user: ReturnType<typeof import('@/hooks/useAuth').useAuth>['user'],
@@ -173,15 +174,18 @@ export function CustomerContent({
 
   if (!user) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <div className="mx-auto max-w-md p-8 text-center">
-          <h1 className="text-foreground mb-4 text-2xl font-bold">Please sign in</h1>
+      <div className="flex min-h-[400px] items-center justify-center px-2 py-8">
+        <div className="border-border bg-card mx-auto max-w-md rounded-[28px] border p-7 text-center shadow-sm sm:p-9">
+          <div className="bg-secondary text-primary mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl">
+            <LayoutDashboard className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-foreground mb-2 font-serif text-2xl font-medium">Please sign in</h1>
           <p className="text-muted-foreground mb-6">
             Access your account dashboard, orders, and settings.
           </p>
           <Link
             href="/login?redirect=/account"
-            className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring inline-flex items-center gap-2 rounded-lg px-6 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-3 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
           >
             Sign in to your account
           </Link>

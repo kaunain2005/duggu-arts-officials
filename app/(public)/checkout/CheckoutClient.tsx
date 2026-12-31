@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/contexts/CartContext';
+import { formatPriceWithDecimals } from '@/lib/utils/formatting';
 
 interface ApiResponse {
   error?: string;
@@ -12,7 +13,7 @@ interface ApiResponse {
   data?: { whatsappUrl: string };
 }
 const fieldClass =
-  'h-11 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20';
+  'h-12 w-full rounded-xl border border-input bg-background px-3 text-sm transition-colors';
 
 export default function CheckoutClient() {
   const router = useRouter();
@@ -83,89 +84,143 @@ export default function CheckoutClient() {
       </main>
     );
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-10 sm:px-6">
-      <Link href="/cart" className="text-primary text-sm font-semibold">
+    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <Link
+        href="/cart"
+        className="text-muted-foreground hover:text-primary text-sm font-semibold transition-colors"
+      >
         ← Back to cart
       </Link>
-      <header>
-        <h1 className="text-foreground text-3xl font-semibold">Delivery details</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+      <div className="border-border bg-card grid grid-cols-3 gap-2 rounded-2xl border p-3 sm:p-4">
+        {['Your cart', 'Delivery', 'Studio confirmation'].map((step, index) => (
+          <div key={step} className="flex items-center gap-2">
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${index === 1 ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}
+            >
+              {index + 1}
+            </span>
+            <span
+              className={`text-[10px] font-semibold sm:text-xs ${index === 1 ? 'text-foreground' : 'text-muted-foreground'}`}
+            >
+              {step}
+            </span>
+          </div>
+        ))}
+      </div>
+      <header className="border-border bg-secondary/70 rounded-[26px] border px-5 py-6 sm:px-7">
+        <p className="text-primary text-xs font-bold uppercase tracking-[0.2em]">Almost there</p>
+        <h1 className="text-foreground mt-2 font-serif text-3xl font-medium">Delivery details</h1>
+        <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">
           Submitting creates a pending order, then opens WhatsApp with your order request. Payment
           is confirmed separately by the store.
         </p>
       </header>
-      <form
-        onSubmit={submit}
-        className="border-border bg-card space-y-5 rounded-[26px] border p-5 shadow-sm sm:p-7"
-      >
-        {error && (
-          <p
-            role="alert"
-            className="border-primary/30 bg-secondary text-primary-foreground rounded-xl border p-3 text-sm"
-          >
-            {error}
-          </p>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block sm:col-span-2">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">Full name</span>
-            <input
-              name="fullName"
-              required
-              maxLength={120}
-              defaultValue={user?.displayName ?? ''}
-              className={fieldClass}
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">
-              Phone (include country code)
-            </span>
-            <input
-              name="phone"
-              type="tel"
-              required
-              placeholder="+919876543210"
-              pattern="\+?[1-9][0-9]{7,14}"
-              className={fieldClass}
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">Address</span>
-            <input name="addressLine1" required maxLength={200} className={fieldClass} />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">
-              Apartment / landmark (optional)
-            </span>
-            <input name="addressLine2" maxLength={200} className={fieldClass} />
-          </label>
-          <label className="block">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">City</span>
-            <input name="city" required className={fieldClass} />
-          </label>
-          <label className="block">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">State</span>
-            <input name="state" required className={fieldClass} />
-          </label>
-          <label className="block">
-            <span className="text-foreground mb-1.5 block text-sm font-semibold">PIN code</span>
-            <input
-              name="pincode"
-              required
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              className={fieldClass}
-            />
-          </label>
-        </div>
-        <button
-          disabled={submitting || loading}
-          className="bg-primary text-primary-foreground flex min-h-12 w-full items-center justify-center rounded-xl px-5 font-semibold hover:brightness-95 disabled:opacity-60"
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
+        <form
+          onSubmit={submit}
+          className="border-border bg-card space-y-5 rounded-[26px] border p-5 shadow-sm sm:p-7"
         >
-          {submitting ? 'Preparing your WhatsApp order…' : 'Place order and continue to WhatsApp'}
-        </button>
-      </form>
+          {error && (
+            <p
+              role="alert"
+              className="border-primary/30 bg-secondary text-primary-foreground rounded-xl border p-3 text-sm"
+            >
+              {error}
+            </p>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block sm:col-span-2">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">Full name</span>
+              <input
+                name="fullName"
+                required
+                maxLength={120}
+                defaultValue={user?.displayName ?? ''}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">
+                Phone (include country code)
+              </span>
+              <input
+                name="phone"
+                type="tel"
+                required
+                placeholder="+919876543210"
+                pattern="\+?[1-9][0-9]{7,14}"
+                className={fieldClass}
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">Address</span>
+              <input name="addressLine1" required maxLength={200} className={fieldClass} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">
+                Apartment / landmark (optional)
+              </span>
+              <input name="addressLine2" maxLength={200} className={fieldClass} />
+            </label>
+            <label className="block">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">City</span>
+              <input name="city" required className={fieldClass} />
+            </label>
+            <label className="block">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">State</span>
+              <input name="state" required className={fieldClass} />
+            </label>
+            <label className="block">
+              <span className="text-foreground mb-1.5 block text-sm font-semibold">PIN code</span>
+              <input
+                name="pincode"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                className={fieldClass}
+              />
+            </label>
+          </div>
+          <button
+            disabled={submitting || loading}
+            className="bg-primary text-primary-foreground flex min-h-12 w-full items-center justify-center rounded-xl px-5 font-semibold hover:brightness-95 disabled:opacity-60"
+          >
+            {submitting ? 'Preparing your WhatsApp order…' : 'Place order and continue to WhatsApp'}
+          </button>
+        </form>
+        <aside className="border-border bg-card rounded-[26px] border p-5 shadow-sm sm:p-6 lg:sticky lg:top-28">
+          <h2 className="text-foreground font-serif text-xl font-semibold">Your order</h2>
+          <div className="divide-border mt-3 divide-y">
+            {items.map((item) => (
+              <div
+                key={`${item.productId}-${item.variantId}`}
+                className="flex justify-between gap-4 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="text-foreground truncate font-semibold">{item.productName}</p>
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    {item.variantName} · Qty {item.quantity}
+                  </p>
+                </div>
+                <span className="text-foreground shrink-0 font-semibold">
+                  {formatPriceWithDecimals(item.unitPrice * item.quantity)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="border-border mt-2 flex items-center justify-between border-t pt-4">
+            <span className="text-foreground font-semibold">Estimated total</span>
+            <span className="text-foreground text-lg font-bold">
+              {formatPriceWithDecimals(
+                items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+              )}
+            </span>
+          </div>
+          <p className="text-muted-foreground mt-3 text-xs leading-5">
+            Submitting creates a pending order. Payment is confirmed separately by the studio.
+          </p>
+        </aside>
+      </div>
     </main>
   );
 }

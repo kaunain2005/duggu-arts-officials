@@ -179,7 +179,7 @@ export default function AdminProductVariantsClient({ productId }: { productId: s
       {notice && (
         <p
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="border-accent-foreground/20 bg-accent text-accent-foreground rounded-xl border px-4 py-3 text-sm"
         >
           {notice}
         </p>
@@ -205,7 +205,7 @@ export default function AdminProductVariantsClient({ productId }: { productId: s
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-foreground font-semibold">{variant.name}</h3>
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${variant.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'}`}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${variant.isActive ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'}`}
                   >
                     {variant.isActive ? 'Active' : 'Inactive'}
                   </span>
